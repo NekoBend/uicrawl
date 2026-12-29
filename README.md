@@ -54,13 +54,15 @@ or, to install the command `uicrawl` in its own environment:
 uv tool install git+https://github.com/NekoBend/uicrawl.git
 ```
 
+With pip, the commands `uiprobe`, `uidrive` and `stateset` come along. `uv tool install` offers only `uicrawl`; for `uiprobe devices` and `uiprobe diagnose` install uiprobe in the same way.
+
 Earlier snapshots of uiprobe held uicrawl themselves. Do not install one of those beside this distribution: both claim the same files.
 
 ## Quick start
 
 ```sh
 uicrawl init                                            # writes uiprobe.toml
-uicrawl crawl com.example.app                           # previews the screen showing now
+uicrawl crawl com.example.app --dry-run                 # previews the screen showing now
 uicrawl crawl com.example.app --press --out run1        # presses, on an emulator
 uicrawl tree run1                                       # shows the run
 ```
@@ -94,7 +96,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests need no device and no adb: they talk to a fake adb server on a loopback port, and a guard fails any test that reaches another address or starts a program it does not expect. `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies; the first line of each names the repository and the commit it comes from.
+The tests need no device and no adb: they talk to a fake adb server on a loopback port, and guards fail a test that, while it runs, reaches another address, starts a program it does not expect or writes outside its own folders. `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies; the first line of each names the repository and the commit it comes from.
 
 The older commits of `src/uicrawl`, `tests` and `docs` come from the uiprobe repository, where uicrawl began.
 

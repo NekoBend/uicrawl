@@ -258,7 +258,7 @@ _PAYMENT_PHRASE_WORDS: Final[tuple[str, ...]] = (
 # A miss on one of these is the costliest one (a press that spends money), so
 # they keep the widest reading; "pay" and "buy" are the certain members, and
 # "transfer", "withdraw", "donate" and "send" (money or goods moving) were
-# added on the owner's choice ("Autotransfer", "Quicksend"). The
+# added for labels such as "Autotransfer" and "Quicksend". The
 # set holds deny words as written in `DEFAULT_DENY_WORDS`; a word of a user (a
 # settings file, ``--deny``) is judged by the same list after `normalize`, so
 # a user's "pay" is a money word and a user's "ship" is not.
