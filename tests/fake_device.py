@@ -1,4 +1,4 @@
-# Copied from NekoBend/uiprobe, tests/fake_device.py, commit eb5fcde9cd290df3c5adb8cb4e570ac1763e7627.
+# Copied from NekoBend/uiprobe, tests/fake_device.py, commit a4e98fa62592e93a40310cd060207c2d111d0c2e.
 """A scripted fake Android device that keeps state on top of `FakeAdbServer`.
 
 Screens are described compactly (`Screen` holding `El` elements) and rendered
