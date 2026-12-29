@@ -1057,7 +1057,7 @@ class _Judge:
         there."""
         tree = self.tree
         held = elements_at(self.screen, point)
-        # The one decoration the user allows (Samsung's `round_corner`) is
+        # The one decoration that is let through (Samsung's `round_corner`) is
         # drawn over the list and takes nothing: it is passed over.
         drawn = [e for e in held if not _is_decoration(self.screen, e)]
         if not drawn:

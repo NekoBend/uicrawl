@@ -96,7 +96,7 @@ uv run ty check
 uv run pytest
 ```
 
-The tests need no device and no adb: they talk to a fake adb server on a loopback port, and guards fail a test that, while it runs, reaches another address, starts a program it does not expect or writes outside its own folders. `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies; the first line of each names the repository and the commit it comes from.
+The tests need no device and no adb: they talk to a fake adb server on a loopback port, and guards fail a test that, while it runs, reaches another address, starts a program it does not expect, deletes, renames or truncates a file outside its own temporary folder, or opens a file of this repository for writing. `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies; the first line of each names the repository and the commit it comes from.
 
 The older commits of `src/uicrawl`, `tests` and `docs` come from the uiprobe repository, where uicrawl began.
 

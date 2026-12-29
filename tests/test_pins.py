@@ -49,8 +49,12 @@ def test_the_lock_holds_the_required_commits() -> None:
     sources = {p["name"]: p["source"].get("git", "") for p in lock["package"]}
     pins = required()
     assert set(pins) == {"adbwire", "uiprobe"}
+    [own] = [p for p in lock["package"] if p["name"] == "uicrawl"]
+    asked = {r["name"]: r["git"] for r in own["metadata"]["requires-dist"]}
+    assert set(asked) == set(pins)
     for name, commit in pins.items():
         assert sources[name].endswith(f"?rev={commit}#{commit}"), sources[name]
+        assert asked[name].endswith(f"?rev={commit}"), asked[name]
 
 
 def test_every_copy_is_from_a_required_commit() -> None:

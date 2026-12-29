@@ -56,9 +56,9 @@ def test_the_source_names_no_moved_command_as_a_uiprobe_command() -> None:
 
 
 def test_the_docs_name_no_moved_command_as_a_uiprobe_command() -> None:
-    files = [*sorted(DOCS.glob("*.md")), ROOT / "README.md", ROOT / "SECURITY.md"]
+    files = sorted(DOCS.glob("*.md"))
     assert len(files) >= 3, files
-    assert _hits(files) == []
+    assert _hits([*files, ROOT / "README.md", ROOT / "SECURITY.md"]) == []
 
 
 def test_the_source_checker_finds_each_form() -> None:

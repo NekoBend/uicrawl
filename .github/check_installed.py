@@ -16,5 +16,7 @@ wanted = {
 files = importlib.metadata.distribution("uicrawl").files or []
 found = {path.as_posix() for path in files if path.parts[0] == "uicrawl"}
 found = {name for name in found if "__pycache__" not in name}
-if "uicrawl/py.typed" not in wanted or found != wanted:
+if "uicrawl/py.typed" not in wanted:
+    sys.exit("src/uicrawl/py.typed is missing")
+if found != wanted:
     sys.exit(f"missing: {sorted(wanted - found)}; not in src: {sorted(found - wanted)}")

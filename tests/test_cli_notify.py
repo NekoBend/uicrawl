@@ -444,8 +444,27 @@ def test_without_a_boot_id_the_proof_rests_on_the_other_values(
     code, text, _err = press(capsys, fake_adb, "--notify-device")
     assert code == 0
     assert "stopped: keyboard_stuck" in text
-    assert ending.sent_after()[0] == IDENTITY_COMMAND
+    assert ending.sent_after() == [IDENTITY_COMMAND, FakeAndroid.vibrate_request(500)]
     assert len(vibrations(android)) == 1
+
+
+@pytest.mark.usefixtures("here")
+def test_without_a_boot_id_another_build_gets_nothing(
+    fake_adb, android, capsys, monkeypatch
+):
+    android.boot_id = None
+
+    def replace_device() -> None:
+        android.props["ro.build.fingerprint"] = "another/build"
+
+    words = "the keyboard did not go away"
+    ending = Ending(monkeypatch, fake_adb, "keyboard_stuck", words, replace_device)
+    code, text, err = press(capsys, fake_adb, "--notify-device")
+    assert code == 0
+    assert err.endswith(f"{person_line(words)}\n{PIN_NOTE}\n")
+    assert "stopped: keyboard_stuck" in text
+    assert ending.sent_after() == [IDENTITY_COMMAND]  # the read, no vibration
+    assert vibrations(android) == []
 
 
 @pytest.mark.usefixtures("here")

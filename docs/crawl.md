@@ -36,7 +36,7 @@ Without `--dry-run` each of them previews too, unless the settings file says `pr
 Example output (abbreviated; it is not a recording of a real screen):
 
 ```console
-$ uicrawl crawl com.example.shop
+$ uicrawl crawl com.example.shop --dry-run
 preview for com.example.shop on screen s-23512491bbaf; nothing was pressed
 settings: uiprobe.toml
 foreground: com.example.shop, keyboard: hidden
@@ -45,12 +45,12 @@ would press (1):
 would not press (2):
   e3 TextView "Delete account" [tap] center=160,185: deny_word ("delete" in text)
   e6 TextView [tap] center=160,305: unlabeled
-nothing was pressed: this was a preview (the default)
-to press this time: add --press --out DIR to the same command
+nothing was pressed: this was a preview (--dry-run)
+to press this time: remove --dry-run and add --press --out DIR to the same command
 to always press: set press = true in uiprobe.toml, and runs_dir (the folder that gets the run folders) or --out DIR on each run
 ```
 
-The line `nothing was pressed` says `(--dry-run)` instead of `(the default)` when `--dry-run` was given. The two lines after it say how to switch to a pressing run, for this run or for every run. The first says what to add to the command you just ran, so that its other options (`-s`, `--deny`, `--config` and the rest) stay as they were; after `--dry-run` it reads `to press this time: remove --dry-run and add --press --out DIR to the same command`. When the settings file has `runs_dir`, it names only `--press` (`add --press to the same command`), since the run folder then comes from the file. The second says that every run then also needs `runs_dir` or `--out DIR`. When the device does not answer that it is an emulator (also when the check cannot be read), a third line follows: `on a real device also add --allow-real-device`. When the settings file says `press = true` and `--dry-run` kept the run from pressing, the output ends with `nothing was pressed: this was a preview (--dry-run)` and none of these lines follow: the switch is to remove `--dry-run`, and to add `--out DIR` unless the file has `runs_dir`. The JSON output has none of these lines.
+The line `nothing was pressed` says `(the default)` instead of `(--dry-run)` when `--dry-run` was not given. The two lines after it say how to switch to a pressing run, for this run or for every run. The first says what to add to the command you just ran, so that its other options (`-s`, `--deny`, `--config` and the rest) stay as they were; after `--dry-run` it reads `to press this time: remove --dry-run and add --press --out DIR to the same command`. When the settings file has `runs_dir`, it names only `--press` (`add --press to the same command`), since the run folder then comes from the file. The second says that every run then also needs `runs_dir` or `--out DIR`. When the device does not answer that it is an emulator (also when the check cannot be read), a third line follows: `on a real device also add --allow-real-device`. When the settings file says `press = true` and `--dry-run` kept the run from pressing, the output ends with `nothing was pressed: this was a preview (--dry-run)` and none of these lines follow: the switch is to remove `--dry-run`, and to add `--out DIR` unless the file has `runs_dir`. The JSON output has none of these lines.
 
 | Option | Meaning |
 | --- | --- |
@@ -96,7 +96,7 @@ The reasons, in the order they are listed:
 
 The crawl takes the first pressable element of a screen, and on a sub-page that is the up button. Pressing it returned to the parent screen at once, before any row of the sub-page was pressed; the crawl took that parent for a deeper screen, pressed BACK on the app's real first screen, left the app and relaunched it, about 6 actions per sub-page. With `navigate_up` the rows of a sub-page are pressed first, and the crawl goes back up with its own BACK, as before.
 
-A tap on a slider changes a value. On a Samsung phone the crawl pressed the "Notification vibration" row of the Settings app at its centre; the centre lay on the row's SeekBar, so the tap set the vibration intensity from 5 to 2. Because the slider's description changed, the row then counted as a new element and was pressed again. uicrawl always presses the centre of the visible part of an element and does not move the press point aside, so a row that holds a slider, and any element whose centre lies on one, is refused.
+A tap on a slider changes a value. On a Samsung phone the crawl pressed the "Notification vibration" row of the Settings app at its centre; the centre lay on the row's SeekBar, so the tap set the vibration intensity from 5 to 2. Because the slider's description changed, the row then counted as a new element and was pressed again. uicrawl presses the centre of the visible part of an element (only the text part of a switch row, when that is turned on, has a press point of its own, see [Pressing the text part of switch rows](#pressing-the-text-part-of-switch-rows)) and does not move the press point aside to avoid a slider, so a row that holds a slider, and any element whose centre lies on one, is refused.
 
 Neither row rule catches a row that shows no structural sign, for example a saved Wi-Fi network row whose press reconnects to that network: it has no divider and no button inside, so it is still pressed.
 
