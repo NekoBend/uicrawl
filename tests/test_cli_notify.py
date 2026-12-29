@@ -433,6 +433,22 @@ def test_a_replacement_device_on_the_same_transport_gets_nothing(
 
 
 @pytest.mark.usefixtures("here")
+def test_without_a_boot_id_the_proof_rests_on_the_other_values(
+    fake_adb, android, capsys, monkeypatch
+):
+    # A device that never gave a boot id is proven by the rest of its identity,
+    # and gets the vibration.
+    android.boot_id = None
+    words = "the keyboard did not go away"
+    ending = Ending(monkeypatch, fake_adb, "keyboard_stuck", words)
+    code, text, _err = press(capsys, fake_adb, "--notify-device")
+    assert code == 0
+    assert "stopped: keyboard_stuck" in text
+    assert ending.sent_after()[0] == IDENTITY_COMMAND
+    assert len(vibrations(android)) == 1
+
+
+@pytest.mark.usefixtures("here")
 def test_ctrl_c_during_the_proof_sends_nothing(fake_adb, android, capsys, monkeypatch):
     def interrupted(_self: Device, **_kwargs: object) -> None:
         raise KeyboardInterrupt

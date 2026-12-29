@@ -24,10 +24,10 @@ These are the defaults of a crawl. Most of them are settings you can change in `
 
 - `crawl` previews and presses nothing until you give `--press` or set `press = true` in the settings file.
 - A pressing crawl runs on an emulator only. A real device needs `--allow-real-device` on every run; the settings file cannot give it.
-- A pressing crawl force-stops the app and then starts it, which loses what the app had not saved. With `--no-restart` it only starts it.
+- A pressing crawl force-stops the app and then starts it, which loses what the app had not saved. `--no-restart` leaves out only this first force-stop: when the crawl restarts the app later, it force-stops it again.
 - By default it does not press an element with a deny word, a confirm button on a screen where a deny word appears anywhere, a dialog's positive button, or any element of a screen that says it cannot be undone.
-- By default it does not press switches, checkboxes, radio buttons, sliders, or elements with no label. Text fields and password fields are never pressed, and the crawl never types; no setting changes that.
-- By default it presses only in the app you name. A tap goes out only when the window at its point belongs to the app, checked at the last read before the tap.
+- By default it does not press switches, checkboxes, radio buttons, sliders, or elements with no label. Text fields that it recognises by their class name, and password fields, are never pressed, and the crawl never types; no setting changes that. A text field of another class (a custom control, for example) can be pressed (see [what a crawl presses](docs/scope.md#what-a-crawl-presses-and-what-it-never-presses)).
+- By default it presses only in the app you name; `also_target` in the settings file adds packages. A tap goes out only when the window at its point belongs to the app, checked at the last read before the tap.
 - It scrolls lists only when you ask (`--scroll`). The settings file that `uicrawl init` writes stops a run after 300 actions or 30 minutes; a slow read can run past the time.
 
 Use an emulator, or a test device with test accounts. Do not run a crawl on a phone that holds your own accounts, payment methods or messages. Automating an app you do not own may break its terms of service. A run folder holds the texts of the screens, which may include personal data: look at it before you share it.
