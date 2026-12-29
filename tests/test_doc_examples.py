@@ -1,4 +1,4 @@
-"""The Python examples of docs/uicrawl/python.md import what exists and run.
+"""The Python examples of docs/python.md import what exists and run.
 
 Every ```python block of the file is parsed, and each of its imports is run:
 the module must import and every name taken from it must be there. Nothing
@@ -27,7 +27,7 @@ ROOT = next(
     for path in Path(__file__).resolve().parents
     if (path / "pyproject.toml").is_file()
 )
-FILES = [ROOT / "docs" / "uicrawl" / "python.md"]
+FILES = [ROOT / "docs" / "python.md"]
 BLOCK = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
@@ -49,7 +49,7 @@ EXAMPLES = examples()
 def test_the_docs_have_python_examples() -> None:
     assert len(EXAMPLES) >= 2
     assert {where.split("#")[0] for where, _ in EXAMPLES} >= {
-        "docs/uicrawl/python.md",
+        "docs/python.md",
     }
 
 
@@ -76,7 +76,7 @@ def test_the_dry_run_example_runs_as_written(
     [code] = [
         code
         for where, code in EXAMPLES
-        if where.startswith("docs/uicrawl/python.md") and "preview(" in code
+        if where.startswith("docs/python.md") and "preview(" in code
     ]
     app = "com.example.app"
     FakeAndroid(
@@ -100,7 +100,7 @@ def test_the_dry_run_example_runs_as_written(
         "DEFAULT_SERVER",
         adb.ServerAddress("127.0.0.1", fake_adb.port, is_default=True),
     )
-    exec(compile(code, "docs/uicrawl/python.md", "exec"), {})  # noqa: S102
+    exec(compile(code, "docs/python.md", "exec"), {})  # noqa: S102
     lines = capsys.readouterr().out.splitlines()
     # One pressable element (its id and point), one skipped for the word.
     assert len(lines) == 2

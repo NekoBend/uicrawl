@@ -2,7 +2,7 @@
 
 ``crawl``, ``init``, ``tree`` and the other commands that left ``uiprobe``
 (``tap``, ``swipe``, ``key``, ``type``, ``launch``, ``vibrate``) are named
-with their new program. Neither src/uicrawl nor docs/uicrawl/*.md writes
+with their new program. Neither src/uicrawl nor docs/*.md writes
 ``uiprobe crawl`` or ``uiprobe -s SERIAL tap`` and the like.
 """
 
@@ -30,7 +30,7 @@ ROOT = next(
     for path in Path(__file__).resolve().parents
     if (path / "pyproject.toml").is_file()
 )
-DOCS = ROOT / "docs" / "uicrawl"
+DOCS = ROOT / "docs"
 
 # An old command named as a uiprobe command: "uiprobe tap", "uiprobe -s SERIAL
 # type", in text and in docstrings alike.
