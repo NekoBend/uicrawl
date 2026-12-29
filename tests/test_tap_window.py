@@ -542,7 +542,7 @@ def test_a_device_away_during_the_window_read_is_device_reconnected(
     assert "details" not in refused[0]
 
 
-# --- round 2: the uid read again, the focused window's user, the command ---
+# --- the uid read again, the focused window's user, the command ---
 
 
 def test_an_app_uid_that_changes_during_the_run_refuses_the_tap(

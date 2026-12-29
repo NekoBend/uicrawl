@@ -7,6 +7,8 @@ module, inside a function or for type checking only, by its top-level name;
 a relative import stays inside the package. A declared dependency counts by
 its distribution name, normalized as PEP 503 does, with ``-`` read as ``_``.
 A package that a declared distribution holds beside its own is in `BESIDE`.
+A requirement with an environment marker counts for nothing: the imports of
+uicrawl hold on every system.
 """
 
 from __future__ import annotations
@@ -37,8 +39,13 @@ def import_name(requirement: str) -> str:
 
 def declared() -> frozenset[str]:
     """The import names of the dependencies, and what `BESIDE` says they hold."""
-    named = {import_name(r) for r in PYPROJECT["project"]["dependencies"]}
+    named = unconditional(PYPROJECT["project"]["dependencies"])
     return frozenset(named | {name for name, home in BESIDE.items() if home in named})
+
+
+def unconditional(requirements: list[str]) -> frozenset[str]:
+    """The import names of the requirements that hold in every environment."""
+    return frozenset(import_name(r) for r in requirements if ";" not in r)
 
 
 def top_level_imports(source: str) -> set[str]:
@@ -99,6 +106,12 @@ def test_beside_holds_only_packages_that_are_imported_and_not_declared() -> None
     assert set(BESIDE) <= imported
     assert not set(BESIDE) & named
     assert set(BESIDE.values()) <= named
+
+
+def test_a_requirement_with_a_marker_declares_nothing() -> None:
+    url = "git+https://example.invalid/x.git@0"
+    windows = f"adbwire @ {url} ; sys_platform == 'win32'"
+    assert unconditional([windows, f"uiprobe @ {url}"]) == {"uiprobe"}
 
 
 def test_a_declared_dependency_lets_its_import_pass() -> None:

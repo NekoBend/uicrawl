@@ -3,7 +3,8 @@
 A fixture of the same name in a test module or in a conftest.py below tests/
 would replace a guard for the tests it covers. This compares, for each
 collected test, the fixture that applies to it with the function defined there,
-by identity.
+by identity. That the guards refuse and record what they should is checked in
+tests/adbwire/test_network_guard.py and test_file_guard.py.
 """
 
 from __future__ import annotations

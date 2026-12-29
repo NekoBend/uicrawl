@@ -68,6 +68,7 @@ jobs:
           "$bin"/python -I -c "import uicrawl; assert 'site-packages' in uicrawl.__file__"
           "$bin"/uicrawl --help
           "$bin"/uicrawl --version
+          "$bin"/python -I "$GITHUB_WORKSPACE/.github/check_installed.py" "$GITHUB_WORKSPACE/src"
           # The tools that uicrawl depends on come with it.
           "$bin"/uiprobe --help
           "$bin"/uidrive --help
