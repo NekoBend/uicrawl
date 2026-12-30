@@ -1861,11 +1861,10 @@ class CrawlEngine:
 
         The element is found by its fingerprint among the elements that judge
         puts in ``pressable`` on this very screen: exactly one must match, at
-        the recorded bounds and press point. A row that is refused only for an
-        editable element (its own or one at its press point) counts as a match
-        too: the fingerprint holds nothing of it, so it does not say which of
-        the two rows was pressed. The tap goes through `recheck` like every
-        other.
+        the recorded bounds and press point. A row that would be pressable
+        without the rule on editable elements counts as a match too: the
+        fingerprint does not say which of the two rows was pressed. The tap
+        goes through `recheck` like every other.
         """
         replay = self._replay
         if replay is None:

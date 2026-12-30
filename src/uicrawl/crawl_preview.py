@@ -47,15 +47,17 @@ def preview(device: Device, package: str, policy: Policy | None = None) -> Previ
 
     Nothing is pressed or launched and no file is written on this computer:
     the device sees only the commands of ``Device.dump``, ``Device.foreground``
-    and ``Device.keyboard_shown`` (the dump writes its own temporary file on
-    the device and tries to remove it afterwards; if the removal fails, the
-    file can stay on the device). It acts on whatever is showing now; it does
-    not start the app or bring it to the front. When the foreground app is not
-    `package` (or is unknown), every candidate gets ``outside_target_app``,
-    except on a screen over the element limit, where every candidate gets only
-    ``screen_too_large``.
+    and ``Device.keyboard_shown``, and of ``Device.home_package`` when the
+    policy lists other apps (the dump writes its own temporary file on the
+    device and tries to remove it afterwards; if the removal fails, the file
+    can stay on the device). It acts on whatever is showing now; it does
+    not start the app or bring it to the front. When the foreground app is
+    unknown, or is neither `package` nor listed in ``policy.also_target``,
+    every candidate gets ``outside_target_app``, except on a screen over the
+    element limit, where every candidate gets only ``screen_too_large``.
 
-    The reads happen in this order: ``device.dump()``, then
+    The reads happen in this order: ``device.home_package()`` when
+    ``policy.also_target`` is not empty, ``device.dump()``, then
     ``device.foreground()``, then ``device.keyboard_shown()``; then the screen
     is judged with `uicrawl.guards.judge`. `policy` None means ``Policy()``.
 
