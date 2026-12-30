@@ -22,6 +22,16 @@ Python API may change in any version. No version is tagged yet.
 
 ## Installation
 
+**With an older uicrawl, uiprobe or uidrive, uninstall first.** Older versions hold
+files of the other tools, under the same version number.
+
+```sh
+pip uninstall uicrawl uidrive uiprobe stateset adbwire adbguest
+```
+
+With uv: `uv tool uninstall uicrawl`, and the same for `uidrive` and `uiprobe`. Then
+install again what you use.
+
 uicrawl is not on PyPI. Install it from GitHub (git is needed):
 
 ```sh
@@ -32,8 +42,6 @@ pip install git+https://github.com/NekoBend/uicrawl.git
 - For an environment of its own, write `uv tool install` in place of `pip install`.
   It offers `uicrawl` alone; install uiprobe the same way for `uiprobe devices`
   and `uiprobe diagnose`.
-- Do not install it beside a uiprobe snapshot that still holds uicrawl: both claim
-  the same files.
 
 ## What it can do
 
@@ -108,11 +116,12 @@ device. `[no change]` means that the same screen stayed.
   adb can see.
 - `init` and `tree` need neither.
 
-uicrawl needs two packages, and what they need. The installation brings them from
+uicrawl needs four packages, and what they need. The installation brings them from
 GitHub:
 
-- [uiprobe](https://github.com/NekoBend/uiprobe) reads the screen. With it come
-  `uidrive`, which sends the input, and `stateset`, which starts the app.
+- [uiprobe](https://github.com/NekoBend/uiprobe) reads the screen.
+- [uidrive](https://github.com/NekoBend/uidrive) sends the input.
+- [stateset](https://github.com/NekoBend/stateset) starts and stops the app.
 - [adbwire](https://github.com/NekoBend/adbwire) speaks to the adb server.
 
 ## Documentation

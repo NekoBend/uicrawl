@@ -6,7 +6,6 @@ module-name`). Every import statement under src counts, at the top of a
 module, inside a function or for type checking only, by its top-level name;
 a relative import stays inside the package. A declared dependency counts by
 its distribution name, normalized as PEP 503 does, with ``-`` read as ``_``.
-A package that a declared distribution holds beside its own is in `BESIDE`.
 A requirement with an environment marker counts for nothing: the imports of
 uicrawl hold on every system.
 """
@@ -25,9 +24,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 OWN = PYPROJECT["tool"]["uv"]["build-backend"]["module-name"]
 SOURCES = sorted((ROOT / "src" / OWN).rglob("*.py"))
-# Packages inside another distribution -> that distribution. Each one goes from
-# here when it is a distribution of its own and is declared as such.
-BESIDE = {"stateset": "uiprobe", "uidrive": "uiprobe"}
 
 
 def import_name(requirement: str) -> str:
@@ -38,9 +34,8 @@ def import_name(requirement: str) -> str:
 
 
 def declared() -> frozenset[str]:
-    """The import names of the dependencies, and what `BESIDE` says they hold."""
-    named = unconditional(PYPROJECT["project"]["dependencies"])
-    return frozenset(named | {name for name, home in BESIDE.items() if home in named})
+    """The import names of the dependencies."""
+    return unconditional(PYPROJECT["project"]["dependencies"])
 
 
 def unconditional(requirements: list[str]) -> frozenset[str]:
@@ -96,16 +91,6 @@ def test_every_import_is_the_stdlib_the_package_or_declared(path: Path) -> None:
 )
 def test_the_check_finds_each_undeclared_import(source: str, expected: list[str]):
     assert undeclared(source, frozenset()) == expected
-
-
-def test_beside_holds_only_packages_that_are_imported_and_not_declared() -> None:
-    named = {import_name(r) for r in PYPROJECT["project"]["dependencies"]}
-    imported: set[str] = set()
-    for path in SOURCES:
-        imported |= top_level_imports(path.read_text(encoding="utf-8"))
-    assert set(BESIDE) <= imported
-    assert not set(BESIDE) & named
-    assert set(BESIDE.values()) <= named
 
 
 def test_a_requirement_with_a_marker_declares_nothing() -> None:

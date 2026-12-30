@@ -27,4 +27,4 @@ Any way to make uicrawl break a safety, network or privacy rule that its documen
 
 [docs/safety.md](docs/safety.md) also lists known limits. For example, deny words see only the text, description, hint and resource id that `uiautomator` reports, so an icon-only button without them has no words to match ([what deny words cannot see](docs/safety.md#what-deny-words-cannot-see)). A limit as the docs describe it can go in an ordinary issue. If you find a security impact that the docs do not describe, report it privately.
 
-How the screen is read, how input is sent and how the adb server is reached belong to [uiprobe](https://github.com/NekoBend/uiprobe) and the tools it names. When you cannot tell where a problem lies, report it here.
+How the screen is read, how input is sent and how the adb server is reached belong to [uiprobe](https://github.com/NekoBend/uiprobe), [uidrive](https://github.com/NekoBend/uidrive), [stateset](https://github.com/NekoBend/stateset) and [adbwire](https://github.com/NekoBend/adbwire). When you cannot tell where a problem lies, report it here.
