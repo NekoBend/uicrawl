@@ -116,9 +116,9 @@ unused-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Four processes, as many as a CI machine has processors. A process that runs out
-# of tests takes some from another one, as a few tests take much longer than the
-# rest. `pytest -n 0` runs everything in one process, for a debugger for example.
+# Four processes, as many as a CI machine has processors. As a few tests take much
+# longer than the rest, a process with few tests left takes waiting ones from
+# another. `pytest -n 0` runs everything in one process, for a debugger for example.
 addopts = [
     "-ra",
     "--strict-markers",
