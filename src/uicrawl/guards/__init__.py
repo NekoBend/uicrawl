@@ -485,6 +485,7 @@ from uicrawl.guards.constants import (  # noqa: F401
 from uicrawl.guards.judge import (  # noqa: F401
     _contains,
     _Judge,
+    _judge_but_editable,
     judge,
 )
 from uicrawl.guards.matching import (  # noqa: F401

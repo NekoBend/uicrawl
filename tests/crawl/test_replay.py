@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 
 from uicrawl import crawl
 from uicrawl.crawl import (
@@ -15,7 +15,7 @@ from uicrawl.crawl import (
     Transition,
     fingerprint_of,
 )
-from uicrawl.guards import MAX_ELEMENTS, Policy
+from uicrawl.guards import MAX_ELEMENTS, Policy, judge
 from uiprobe.model import Bounds, Element, Screen
 
 from .helpers import (
@@ -248,6 +248,143 @@ def test_the_element_is_refused_now() -> None:
     nxt = eng.next(seen(screen))
     assert isinstance(nxt, Tap)
     assert not eng.is_replay(nxt)
+    assert list(eng._replay_fails.values()) == [1]
+
+
+def twin_rows(label="A", **changes):
+    """A screen with two rows of one fingerprint, the second changed."""
+    root = on_screen([label, label, "B"]).screen
+    assert root is not None
+    first, twin = root.elements[1:3]
+    same = clone(twin, resource_id=first.resource_id, **changes)
+    return replace(
+        root, elements=tuple(same if e is twin else e for e in root.elements)
+    )
+
+
+def with_children(screen, *, width=None):
+    """Each twin with a child over all of it, or over its first `width` pixels;
+    the second child is editable."""
+    elements = []
+    for element in screen.elements:
+        elements.append(element)
+        if element.id in ("e2", "e3"):
+            left, top, right, bottom = element.bounds.to_list()
+            right = right if width is None else left + width
+            child = clone(
+                element,
+                id=f"{element.id}-in",
+                parent=element.id,
+                class_name="android.view.View",
+                bounds=Bounds(left, top, right, bottom),
+                text="",
+                resource_id="",
+                flags=(),
+                editable=element.id == "e3",
+            )
+            elements.append(child)
+    return replace(screen, elements=tuple(elements))
+
+
+def on_an_editable_area(screen):
+    """An editable area that is drawn before the second row "A" and holds it."""
+    area = clone(
+        screen.elements[2],
+        id="e9",
+        class_name="android.view.View",
+        text="",
+        resource_id="",
+        flags=(),
+        editable=True,
+    )
+    elements = screen.elements
+    return replace(screen, elements=(*elements[:2], area, *elements[2:]))
+
+
+def next_after_the_way_back(root, policy=None):
+    """Press the first row, leave the app one page down, come back to `root`;
+    return the engine and its next action."""
+    eng = started(policy=policy or Policy())
+    press(eng, seen(root))
+    press(eng, on_screen(SUB, name="sub"))
+    assert eng.next(off_screen()) == Relaunch()
+    return eng, eng.next(seen(root))
+
+
+def test_a_row_whose_twin_is_refused_only_as_editable_is_not_replayed() -> None:
+    # The fingerprint does not say which of the two was pressed, whether the
+    # crawl may press both or refuses one of them for an editable element.
+    for root in (
+        twin_rows(),
+        twin_rows(editable=True),
+        with_children(twin_rows()),
+        on_an_editable_area(twin_rows()),
+    ):
+        first = root.elements[1]
+        twin = next(e for e in root.elements if e.id == "e3")
+        assert fingerprint_of(root, first) == fingerprint_of(root, twin)
+        eng, action = next_after_the_way_back(root)
+        assert isinstance(action, Tap)
+        assert not eng.is_replay(action)
+        assert list(eng._replay_fails.values()) == [1]
+
+
+def test_a_twin_that_is_refused_anyway_does_not_stop_the_replay() -> None:
+    root = twin_rows(editable=True, flags=("clickable", "disabled"))
+    plain = twin_rows(flags=("clickable", "disabled"))
+    for screen in (plain, root):
+        first, twin = screen.elements[1:3]
+        assert fingerprint_of(screen, first) == fingerprint_of(screen, twin)
+        eng, action = next_after_the_way_back(screen)
+        assert isinstance(action, Tap)
+        assert eng.is_replay(action)
+        assert action.element_id == screen.elements[1].id
+
+
+def test_an_editable_part_that_only_stops_a_phrase_does_not_stop_the_replay() -> None:
+    # The phrase does not excuse the second row, because a part of it beside
+    # the press point is editable: it was refused for its word before, too.
+    screen = with_children(twin_rows("Quick Share"), width=20)
+    first, twin = screen.elements[1], screen.elements[3]
+    assert fingerprint_of(screen, first) == fingerprint_of(screen, twin)
+    policy = Policy(except_phrases=("Quick Share",))
+    found = {
+        d.element.id: d.reasons
+        for d in judge(screen, PKG, policy, foreground=PKG).decisions
+    }
+    assert (found["e2"], found["e3"]) == ((), ("deny_word",))
+    eng, action = next_after_the_way_back(screen, policy)
+    assert isinstance(action, Tap)
+    assert eng.is_replay(action)
+    assert action.element_id == "e2"
+
+
+def test_a_twin_that_a_phrase_excused_in_an_editable_area_is_not_replayed() -> None:
+    # Without the rule on editable elements the phrase lets both rows through.
+    twins = twin_rows("Quick Share")
+    root, *rows, last = twins.elements
+    elements = [root]
+    for row in rows:
+        area = clone(
+            row,
+            id=f"{row.id}-around",
+            class_name="android.view.View",
+            text="",
+            resource_id="",
+            flags=(),
+            editable=row.id == "e3",
+        )
+        elements += [area, clone(row, parent=area.id)]
+    screen = replace(twins, elements=(*elements, last))
+    first, twin = screen.elements[2], screen.elements[4]
+    assert fingerprint_of(screen, first) == fingerprint_of(screen, twin)
+    policy = Policy(except_phrases=("Quick Share",))
+    judged = judge(screen, PKG, policy, foreground=PKG)
+    found = {d.element.id: d.reasons for d in judged.decisions}
+    assert found["e2"] == ()
+    assert found["e3"] == ("text_input", "deny_word")
+    eng, action = next_after_the_way_back(screen, policy)
+    assert not (isinstance(action, Tap) and eng.is_replay(action))
     assert list(eng._replay_fails.values()) == [1]
 
 

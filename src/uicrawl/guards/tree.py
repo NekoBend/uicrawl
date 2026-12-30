@@ -117,6 +117,13 @@ def _is_slider(element: Element) -> bool:
 
 
 def _is_text_field(element: Element) -> bool:
+    """True for a password field, for an element that the dump calls editable
+    (a custom control, say) and for the known classes of text fields."""
+    return element.editable or _is_known_field(element)
+
+
+def _is_known_field(element: Element) -> bool:
+    """The part of `_is_text_field` that does not read ``editable``."""
     if _PASSWORD in element.flags:
         return True
     name = element.class_name.rsplit(".", 1)[-1].rsplit("$", 1)[-1].casefold()

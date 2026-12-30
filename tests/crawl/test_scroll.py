@@ -1968,10 +1968,11 @@ def test_the_editable_attribute_is_parsed_apart_from_the_flags() -> None:
     assert plain[0] == element  # not part of equality
 
 
-def test_only_editable_changing_does_not_stop_a_tap() -> None:
-    # Behaviour with scrolling off is that of main: the tap is sent.
+def test_an_element_that_becomes_editable_before_the_press_is_not_tapped() -> None:
+    # The two screens are equal, as `editable` is no part of equality or of the
+    # fingerprint: the re-check has to judge the fresh one.
     eng = started(policy=Policy())
-    screen = list_screen(["a"], row_flags=("clickable",))
+    screen = list_screen(["a", "b"], row_flags=("clickable",))
     tap = eng.next(seen(screen))
     assert isinstance(tap, Tap)
     row = next(e for e in screen.elements if e.text == "a")
@@ -1982,9 +1983,16 @@ def test_only_editable_changing_does_not_stop_a_tap() -> None:
         ),
     )
     assert changed == screen  # equal but for editable
-    assert eng.recheck(tap, seen(changed))
-    assert fingerprint_of(changed, row) == fingerprint_of(screen, row)
+    now = next(e for e in changed.elements if e.id == row.id)
+    assert now.editable
+    assert fingerprint_of(changed, now) == fingerprint_of(screen, row)
     assert changed.screen_id == screen.screen_id
+    assert not eng.recheck(tap, seen(changed))
+    # The crawl goes on with the next row, which did not change.
+    after = eng.next(seen(changed))
+    assert isinstance(after, Tap)
+    assert after.fingerprint != tap.fingerprint
+    assert eng.recheck(after, seen(changed))
 
 
 @pytest.mark.parametrize("cls", PLAIN)
