@@ -35,8 +35,6 @@ def test_a_stream_closes_the_usual_way_and_its_last_bytes_arrive(fake_adb) -> No
     client = AdbClient(ServerAddress("127.0.0.1", fake_adb.port))
     with client.open_exec(SERIAL, "listen") as stream:
         assert linger(stream._sock)[0] is False
-        stream.send(b"last\n")
+        stream.send(b"last")
     fake_adb.stop()  # waits for the handler
-    assert got[0] is not None
-    assert got[0].strip() == b"last"
-    assert not got[1]  # the end of the input, not a reset
+    assert got == [b"last", None]  # every byte, then the end of the input
