@@ -99,6 +99,16 @@ wheels = [
 ]
 
 [[package]]
+name = "stateset"
+version = "0.1.0a1.dev0"
+source = { git = "https://github.com/NekoBend/stateset.git?rev=ce86d082fdebf540d9bcc4f593bb16ec826b54a3#ce86d082fdebf540d9bcc4f593bb16ec826b54a3" }
+dependencies = [
+    { name = "adbguest" },
+    { name = "adbwire" },
+    { name = "uiprobe" },
+]
+
+[[package]]
 name = "ty"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -129,6 +139,8 @@ version = "0.1.0a1.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "adbwire" },
+    { name = "stateset" },
+    { name = "uidrive" },
     { name = "uiprobe" },
 ]
 
@@ -142,7 +154,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "adbwire", git = "https://github.com/NekoBend/adbwire.git?rev=b29265aca871b58a40096a20645eb40c4e8bb90f" },
-    { name = "uiprobe", git = "https://github.com/NekoBend/uiprobe.git?rev=a4e98fa62592e93a40310cd060207c2d111d0c2e" },
+    { name = "stateset", git = "https://github.com/NekoBend/stateset.git?rev=ce86d082fdebf540d9bcc4f593bb16ec826b54a3" },
+    { name = "uidrive", git = "https://github.com/NekoBend/uidrive.git?rev=0aacd0f23a4bc3012b42eb83554fab573ad09687" },
+    { name = "uiprobe", git = "https://github.com/NekoBend/uiprobe.git?rev=c30b6428c6f9ca881b51fdb48e15cc156665113b" },
 ]
 
 [package.metadata.requires-dev]
@@ -153,10 +167,20 @@ dev = [
 ]
 
 [[package]]
-name = "uiprobe"
+name = "uidrive"
 version = "0.1.0a1.dev0"
-source = { git = "https://github.com/NekoBend/uiprobe.git?rev=a4e98fa62592e93a40310cd060207c2d111d0c2e#a4e98fa62592e93a40310cd060207c2d111d0c2e" }
+source = { git = "https://github.com/NekoBend/uidrive.git?rev=0aacd0f23a4bc3012b42eb83554fab573ad09687#0aacd0f23a4bc3012b42eb83554fab573ad09687" }
 dependencies = [
     { name = "adbguest" },
+    { name = "adbwire" },
+    { name = "stateset" },
+    { name = "uiprobe" },
+]
+
+[[package]]
+name = "uiprobe"
+version = "0.1.0a1.dev0"
+source = { git = "https://github.com/NekoBend/uiprobe.git?rev=c30b6428c6f9ca881b51fdb48e15cc156665113b#c30b6428c6f9ca881b51fdb48e15cc156665113b" }
+dependencies = [
     { name = "adbwire" },
 ]
