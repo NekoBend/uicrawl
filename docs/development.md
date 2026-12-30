@@ -1,0 +1,49 @@
+# Development
+
+## Checks
+
+```sh
+uv sync --locked
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+uv run pytest
+```
+
+CI runs them on Linux and Windows with Python 3.12, 3.13 and 3.14, but not on macOS.
+
+A separate job, with Python 3.12 on both systems, builds the wheel, installs it outside the checkout, starts the commands and compares the names of the package's files with `src/uicrawl`.
+
+## Tests
+
+The tests need no device and no adb: they talk to a fake adb server on a loopback port.
+
+Guards make a test fail when it
+
+- tries to connect outside the loopback addresses, or to a port that the test has not allowed;
+- starts a program it does not expect;
+- deletes, renames or truncates a file outside its own temporary folder;
+- opens a file of this repository for writing.
+
+Exceptions:
+
+- Deleting, renaming and truncating: `__pycache__` and `.pytest_cache` in the repository.
+- Deleting only: a file whose name matches `tmp[a-z0-9_]{8}`, directly in the system's temporary folder.
+- Opening for writing: the test's own temporary folder, wherever it is; in the repository the known caches of the tools, and names that begin with `.coverage`.
+
+What the guards do not see:
+
+- a file outside the repository that a test opens for writing;
+- what a fixture of a class, a module or the session does: they usually run outside the per-test `_guards` fixture.
+
+The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.py).
+
+## Copied files
+
+- `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies.
+- The first line of each names the repository and the commit it comes from. `tests/test_pins.py` checks that `pyproject.toml` requires that commit.
+- Change such a file where it comes from.
+
+## History
+
+The older commits of `src/uicrawl`, `tests` and `docs` come from the uiprobe repository, where uicrawl began.
