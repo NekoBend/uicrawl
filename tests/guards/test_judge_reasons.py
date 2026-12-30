@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import get_args
 
 import pytest
@@ -144,6 +145,40 @@ def test_password_in_a_descendant() -> None:
         ),
     ]
     assert reasons(run(elements), "e2") == ("password_field",)
+
+
+# Classes that say nothing about text: a custom control, a drawn one, a web view's.
+OTHER_CLASSES = (
+    "com.example.ui.CodeField",
+    "android.view.View",
+    "android.widget.TextView",
+    "android.webkit.WebView",
+)
+
+
+@pytest.mark.parametrize("cls", OTHER_CLASSES)
+def test_an_editable_element_is_a_text_field_whatever_its_class(cls: str) -> None:
+    field = el("e2", text="Note", cls=cls)
+    assert reasons(run([field]), "e2") == ()
+    assert reasons(run([replace(field, editable=True)]), "e2") == ("text_input",)
+
+
+def test_a_row_is_refused_only_where_its_editable_part_is_pressed() -> None:
+    row = el("e2", text="Row", cls="android.view.View", bounds=(0, 100, 320, 200))
+    middle = el(
+        "e3",
+        parent="e2",
+        cls="android.view.View",
+        flags=(),
+        bounds=(100, 120, 220, 180),
+    )
+    edge = replace(middle, bounds=Bounds(0, 120, 60, 180))
+    on_it = run([row, replace(middle, editable=True)])
+    assert reasons(on_it, "e2") == ("text_input",)
+    [detail] = on_it.decisions[0].details
+    assert (detail.reason, detail.element_id) == ("text_input", "e3")
+    assert reasons(run([row, middle]), "e2") == ()
+    assert reasons(run([row, replace(edge, editable=True)]), "e2") == ()
 
 
 def test_clickable_container_of_a_text_field_is_not_a_text_input() -> None:

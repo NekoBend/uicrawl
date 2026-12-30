@@ -117,7 +117,9 @@ def _is_slider(element: Element) -> bool:
 
 
 def _is_text_field(element: Element) -> bool:
-    if _PASSWORD in element.flags:
+    """True for a password field, for an element that the dump calls editable
+    (a custom control, say) and for the known classes of text fields."""
+    if _PASSWORD in element.flags or element.editable:
         return True
     name = element.class_name.rsplit(".", 1)[-1].rsplit("$", 1)[-1].casefold()
     return name == _SEARCH_AUTOCOMPLETE or any(p in name for p in _TEXT_FIELD_PARTS)
