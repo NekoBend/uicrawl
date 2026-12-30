@@ -185,9 +185,10 @@ def crawl(
     This presses on the selected device. It stops and starts the app (see
     `restart`), taps elements that `policy` allows, presses BACK and
     relaunches the app, and records every step in the new run folder `out`
-    (see the run folder page). A screen of
-    another app gets a relaunch, not BACK, unless
-    ``policy.back_on_other_screens`` is True. It is alpha;
+    (see the run folder page). On a screen that is not the target's it tries to
+    come back by a relaunch, or first by BACK when
+    ``policy.back_on_other_screens`` is True; the crawl page says what counts
+    as the target and when nothing is sent. It is alpha;
     ``uicrawl crawl --press`` runs it from the command line.
 
     The order is: check the arguments, check the device, make the run folder,

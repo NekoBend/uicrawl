@@ -1432,8 +1432,9 @@ def judge(
     """Decide for every candidate of the screen whether it may be pressed.
 
     Candidates are the elements with the ``clickable`` flag; other elements
-    are not listed. When `foreground` is None (unknown), differs from
-    `target_package`, or the screen's package does, every candidate gets
+    are not listed. The target is `target_package`, or `foreground` when
+    ``policy.also_target`` lists it. When `foreground` is None (unknown) or not
+    the target, or the screen's package is not, every candidate gets
     ``outside_target_app``, except on a screen with more than `MAX_ELEMENTS`
     elements, where every candidate gets only ``screen_too_large``.
 
@@ -1455,7 +1456,7 @@ def judge(
       app: the screen and every hit target must then be in that package.
     * ``permission_screen``: any hit target belongs to a permission package.
     * ``not_visible``: no part of the element is on the display, or the part
-      is under 8 pixels wide or under 8 pixels high.
+      is narrower or lower than ``policy.min_visible_px`` (default 8 pixels).
     * ``covered``: the topmost meaningful element (clickable, or with a
       non-empty text, content description or hint; the last in document order)
       whose part on the display holds the press point (any size: a sliver
