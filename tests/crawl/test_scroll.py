@@ -1983,7 +1983,9 @@ def test_an_element_that_becomes_editable_before_the_press_is_not_tapped() -> No
         ),
     )
     assert changed == screen  # equal but for editable
-    assert fingerprint_of(changed, row) == fingerprint_of(screen, row)
+    now = next(e for e in changed.elements if e.id == row.id)
+    assert now.editable
+    assert fingerprint_of(changed, now) == fingerprint_of(screen, row)
     assert changed.screen_id == screen.screen_id
     assert not eng.recheck(tap, seen(changed))
     # The crawl goes on with the next row, which did not change.

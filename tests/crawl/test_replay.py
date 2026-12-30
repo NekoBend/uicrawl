@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 
 from uicrawl import crawl
 from uicrawl.crawl import (
@@ -249,6 +249,34 @@ def test_the_element_is_refused_now() -> None:
     assert isinstance(nxt, Tap)
     assert not eng.is_replay(nxt)
     assert list(eng._replay_fails.values()) == [1]
+
+
+def twin_rows(*, editable: bool):
+    """A screen with two rows "A" of one fingerprint; `editable`: the second."""
+    root = on_screen(["A", "A", "B"]).screen
+    assert root is not None
+    first, twin = root.elements[1:3]
+    same = clone(twin, resource_id=first.resource_id, editable=editable)
+    elements = tuple(same if e is twin else e for e in root.elements)
+    return seen(replace(root, elements=elements))
+
+
+def test_a_row_with_an_editable_twin_is_not_replayed() -> None:
+    # The fingerprint does not say which of the two was pressed, whether the
+    # crawl may press both or refuses one of them because it is editable.
+    for editable in (False, True):
+        eng = started()
+        root = twin_rows(editable=editable)
+        assert root.screen is not None
+        first, second = root.screen.elements[1:3]
+        assert fingerprint_of(root.screen, first) == fingerprint_of(root.screen, second)
+        press(eng, root)
+        press(eng, on_screen(SUB, name="sub"))
+        assert eng.next(off_screen()) == Relaunch()
+        nxt = eng.next(root)
+        assert isinstance(nxt, Tap)
+        assert not eng.is_replay(nxt)
+        assert list(eng._replay_fails.values()) == [1]
 
 
 def test_the_recheck_refuses_the_replay_tap() -> None:

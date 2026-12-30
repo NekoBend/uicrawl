@@ -1847,8 +1847,10 @@ class CrawlEngine:
 
         The element is found by its fingerprint among the elements that judge
         puts in ``pressable`` on this very screen: exactly one must match, at
-        the recorded bounds and press point. The tap goes through `recheck`
-        like every other.
+        the recorded bounds and press point. One that is refused because it is
+        editable still counts as a match, since the fingerprint does not say
+        which of the two was pressed. The tap goes through `recheck` like every
+        other.
         """
         replay = self._replay
         if replay is None:
@@ -1872,7 +1874,11 @@ class CrawlEngine:
             and d.switch_row is None
             and prints.of(d.element) == way.fingerprint
         ]
-        if len(found) == 1:
+        twins = any(
+            d.element.editable and prints.of(d.element) == way.fingerprint
+            for d in judgement.skipped
+        )
+        if len(found) == 1 and not twins:
             decision = found[0]
             shape = prints.shape(decision.element)
             if (
