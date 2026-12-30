@@ -359,6 +359,35 @@ def test_an_editable_part_that_only_stops_a_phrase_does_not_stop_the_replay() ->
     assert action.element_id == "e2"
 
 
+def test_a_twin_that_a_phrase_excused_in_an_editable_area_is_not_replayed() -> None:
+    # Without the rule on editable elements the phrase lets both rows through.
+    twins = twin_rows("Quick Share")
+    root, *rows, last = twins.elements
+    elements = [root]
+    for row in rows:
+        area = clone(
+            row,
+            id=f"{row.id}-around",
+            class_name="android.view.View",
+            text="",
+            resource_id="",
+            flags=(),
+            editable=row.id == "e3",
+        )
+        elements += [area, clone(row, parent=area.id)]
+    screen = replace(twins, elements=(*elements, last))
+    first, twin = screen.elements[2], screen.elements[4]
+    assert fingerprint_of(screen, first) == fingerprint_of(screen, twin)
+    policy = Policy(except_phrases=("Quick Share",))
+    judged = judge(screen, PKG, policy, foreground=PKG)
+    found = {d.element.id: d.reasons for d in judged.decisions}
+    assert found["e2"] == ()
+    assert found["e3"] == ("text_input", "deny_word")
+    eng, action = next_after_the_way_back(screen, policy)
+    assert not (isinstance(action, Tap) and eng.is_replay(action))
+    assert list(eng._replay_fails.values()) == [1]
+
+
 def test_the_recheck_refuses_the_replay_tap() -> None:
     eng, root, _sub = to_relaunch()
     tap = replay_tap(eng, root)
