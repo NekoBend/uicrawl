@@ -102,8 +102,9 @@ where screen ids change are listed under the stated limits below.
   untried pressable element (a goal kept from a failed replay comes first),
   and the engine returns ordinary `Tap` actions for the recorded elements,
   each found by its fingerprint among the elements judge puts in
-  ``pressable`` now, where exactly one must match, at the recorded bounds and
-  press point: on the root whatever its id, then on each recorded child by its
+  ``pressable`` now, where exactly one must match (a row refused only for an
+  editable element counts as a match), at the recorded bounds and press point: on
+  the root whatever its id, then on each recorded child by its
   recorded id. These taps are rechecked, gated, sent, counted and
   limited like every tap (`CrawlEngine.is_replay` tells the driver, which
   records ``replay: true``). A replay is abandoned when the screen is not the

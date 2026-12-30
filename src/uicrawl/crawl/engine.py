@@ -294,6 +294,18 @@ def _checked(package: str, policy: Policy) -> Policy:
     return policy
 
 
+def _matches(judgement: Judgement, prints: _Prints, fingerprint: str) -> list[Decision]:
+    """The pressable rows with `fingerprint` that a replay may mean. A switch
+    row's text part is pressed once per run, never replayed."""
+    return [
+        d
+        for d in judgement.pressable
+        if d.point is not None
+        and d.switch_row is None
+        and prints.of(d.element) == fingerprint
+    ]
+
+
 class CrawlEngine:
     """Decides the next action of a pressing crawl from observations.
 
@@ -1467,7 +1479,7 @@ class CrawlEngine:
         bare = _BadgeFree(screen, prints) if counting and prints is not None else None
         if self._replay is not None:
             replayed = self._replay_step(
-                sid, judgement, prints, bare=bare, refused_out=refused_out
+                screen, sid, judgement, prints, bare=bare, refused_out=refused_out
             )
             if replayed is not None:
                 return replayed
@@ -1836,6 +1848,7 @@ class CrawlEngine:
 
     def _replay_step(
         self,
+        screen: Screen,
         sid: str,
         judgement: Judgement,
         prints: _Prints | None,
@@ -1847,9 +1860,10 @@ class CrawlEngine:
 
         The element is found by its fingerprint among the elements that judge
         puts in ``pressable`` on this very screen: exactly one must match, at
-        the recorded bounds and press point. One that is refused because it is
-        editable still counts as a match, since the fingerprint does not say
-        which of the two was pressed. The tap goes through `recheck` like every
+        the recorded bounds and press point. A row that is refused only for an
+        editable element (its own or one at its press point) counts as a match
+        too: the fingerprint holds nothing of it, so it does not say which of
+        the two rows was pressed. The tap goes through `recheck` like every
         other.
         """
         replay = self._replay
@@ -1866,19 +1880,19 @@ class CrawlEngine:
         ):
             self._abandon_replay()
             return None
-        # A switch row's text part is pressed once per run, never replayed.
-        found = [
-            d
-            for d in judgement.pressable
-            if d.point is not None
-            and d.switch_row is None
-            and prints.of(d.element) == way.fingerprint
-        ]
-        twins = any(
-            d.element.editable and prints.of(d.element) == way.fingerprint
-            for d in judgement.skipped
-        )
-        if len(found) == 1 and not twins:
+        found = _matches(judgement, prints, way.fingerprint)
+        if len(found) == 1 and any(e.editable for e in screen.elements):
+            plain = replace(
+                screen,
+                elements=tuple(replace(e, editable=False) for e in screen.elements),
+            )
+            # The screen is a target screen, so its package is in front.
+            judged = judge(
+                plain, self._package, self._policy, foreground=screen.package
+            )
+            if len(_matches(judged, prints, way.fingerprint)) != 1:
+                found = []
+        if len(found) == 1:
             decision = found[0]
             shape = prints.shape(decision.element)
             if (

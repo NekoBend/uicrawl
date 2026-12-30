@@ -251,32 +251,90 @@ def test_the_element_is_refused_now() -> None:
     assert list(eng._replay_fails.values()) == [1]
 
 
-def twin_rows(*, editable: bool):
-    """A screen with two rows "A" of one fingerprint; `editable`: the second."""
+def twin_rows(**changes):
+    """A screen with two rows "A" of one fingerprint, the second changed."""
     root = on_screen(["A", "A", "B"]).screen
     assert root is not None
     first, twin = root.elements[1:3]
-    same = clone(twin, resource_id=first.resource_id, editable=editable)
-    elements = tuple(same if e is twin else e for e in root.elements)
-    return seen(replace(root, elements=elements))
+    same = clone(twin, resource_id=first.resource_id, **changes)
+    return replace(
+        root, elements=tuple(same if e is twin else e for e in root.elements)
+    )
 
 
-def test_a_row_with_an_editable_twin_is_not_replayed() -> None:
+def with_children(screen):
+    """Each row "A" with a child over all of it; the second child is editable."""
+    elements = []
+    for element in screen.elements:
+        elements.append(element)
+        if element.id in ("e2", "e3"):
+            child = clone(
+                element,
+                id=f"{element.id}-in",
+                parent=element.id,
+                class_name="android.view.View",
+                text="",
+                resource_id="",
+                flags=(),
+                editable=element.id == "e3",
+            )
+            elements.append(child)
+    return replace(screen, elements=tuple(elements))
+
+
+def on_an_editable_area(screen):
+    """An editable area that is drawn before the second row "A" and holds it."""
+    area = clone(
+        screen.elements[2],
+        id="e9",
+        class_name="android.view.View",
+        text="",
+        resource_id="",
+        flags=(),
+        editable=True,
+    )
+    elements = screen.elements
+    return replace(screen, elements=(*elements[:2], area, *elements[2:]))
+
+
+def next_after_the_way_back(root):
+    """Press the first row, leave the app one page down, come back to `root`;
+    return the engine and its next action."""
+    eng = started()
+    press(eng, seen(root))
+    press(eng, on_screen(SUB, name="sub"))
+    assert eng.next(off_screen()) == Relaunch()
+    return eng, eng.next(seen(root))
+
+
+def test_a_row_whose_twin_is_refused_only_as_editable_is_not_replayed() -> None:
     # The fingerprint does not say which of the two was pressed, whether the
-    # crawl may press both or refuses one of them because it is editable.
-    for editable in (False, True):
-        eng = started()
-        root = twin_rows(editable=editable)
-        assert root.screen is not None
-        first, second = root.screen.elements[1:3]
-        assert fingerprint_of(root.screen, first) == fingerprint_of(root.screen, second)
-        press(eng, root)
-        press(eng, on_screen(SUB, name="sub"))
-        assert eng.next(off_screen()) == Relaunch()
-        nxt = eng.next(root)
-        assert isinstance(nxt, Tap)
-        assert not eng.is_replay(nxt)
+    # crawl may press both or refuses one of them for an editable element.
+    for root in (
+        twin_rows(),
+        twin_rows(editable=True),
+        with_children(twin_rows()),
+        on_an_editable_area(twin_rows()),
+    ):
+        first = root.elements[1]
+        twin = next(e for e in root.elements if e.id == "e3")
+        assert fingerprint_of(root, first) == fingerprint_of(root, twin)
+        eng, action = next_after_the_way_back(root)
+        assert isinstance(action, Tap)
+        assert not eng.is_replay(action)
         assert list(eng._replay_fails.values()) == [1]
+
+
+def test_a_twin_that_is_refused_anyway_does_not_stop_the_replay() -> None:
+    root = twin_rows(editable=True, flags=("clickable", "disabled"))
+    plain = twin_rows(flags=("clickable", "disabled"))
+    for screen in (plain, root):
+        first, twin = screen.elements[1:3]
+        assert fingerprint_of(screen, first) == fingerprint_of(screen, twin)
+        eng, action = next_after_the_way_back(screen)
+        assert isinstance(action, Tap)
+        assert eng.is_replay(action)
+        assert action.element_id == screen.elements[1].id
 
 
 def test_the_recheck_refuses_the_replay_tap() -> None:

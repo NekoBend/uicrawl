@@ -1457,8 +1457,8 @@ def judge(
       The detail's ``element_id`` is that element.
     * ``disabled``: the element has the ``disabled`` flag.
     * ``text_input``: any hit target is a text field (password flag,
-      ``editable`` in the dump or the class rule); pressing it raises the
-      keyboard.
+      ``editable`` in the dump or the class rule); pressing it can raise
+      the keyboard.
     * ``password_field``: any hit target has the password flag, or the
       candidate or a clickable hit target has a descendant with it. A
       non-clickable container holding the point does not count its
