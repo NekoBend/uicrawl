@@ -16,6 +16,8 @@ A separate job, with Python 3.12 on both systems, builds the wheel, installs it 
 
 ## Tests
 
+pytest runs them in four processes. `uv run pytest -n 0` runs them in one, for example to use a debugger.
+
 The tests need no device and no adb: they talk to a fake adb server on a loopback port.
 
 Guards make a test fail when it
