@@ -105,6 +105,7 @@ ignore = [
     "ASYNC109", # test helpers take a timeout argument
     "RUF029",  # async test functions may not await
 ]
+"conftest.py" = ["SLF001"]  # it belongs to the tests
 # The first line of a copied file names the full commit that it comes from.
 "tests/adbguest/*.py" = ["E501"]
 "tests/adbwire/*.py" = ["E501"]
