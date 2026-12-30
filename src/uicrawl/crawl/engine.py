@@ -1860,12 +1860,12 @@ class CrawlEngine:
         """The next tap of the route, or None after abandoning the replay.
 
         The element is found by its fingerprint among the elements that judge
-        puts in ``pressable`` on this very screen. Exactly one must match,
-        wherever it is; a row that would be pressable without the rule on
-        editable elements counts as a match too, as the fingerprint does not
-        say which of the two was pressed. Then the match must have the recorded
-        bounds and press point. The tap goes through `recheck` like every
-        other.
+        puts in ``pressable`` on this very screen, switch rows left out (see
+        `_matches`). Exactly one must match, wherever it is. If another row
+        would match without the rule on editable elements, the replay ends as
+        well: the fingerprint does not say which of the two was pressed. Last,
+        the match must have the recorded bounds and press point. The tap goes
+        through `recheck` like every other.
         """
         replay = self._replay
         if replay is None:
