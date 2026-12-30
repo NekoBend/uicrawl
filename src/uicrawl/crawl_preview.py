@@ -52,8 +52,9 @@ def preview(device: Device, package: str, policy: Policy | None = None) -> Previ
     device and tries to remove it afterwards; if the removal fails, the file
     can stay on the device). It acts on whatever is showing now; it does
     not start the app or bring it to the front. When the foreground app is
-    unknown, or is neither `package` nor listed in ``policy.also_target``,
-    every candidate gets ``outside_target_app``, except on a screen over the
+    unknown, or is neither `package` nor listed in ``policy.also_target``, or
+    when the screen belongs to another package than the app in front, every
+    candidate gets ``outside_target_app``, except on a screen over the
     element limit, where every candidate gets only ``screen_too_large``.
 
     The reads happen in this order: ``device.home_package()`` when
