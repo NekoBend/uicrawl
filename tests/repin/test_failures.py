@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
@@ -279,7 +280,13 @@ def test_without_a_boot_id_an_unreachable_server_still_ends_the_pin(
     # without asking the server for its list, and the failure is kept.
     android.boot_id = None
     device = pinned(fake_adb)
-    fake_adb.stop()
+
+    # The server is not stopped: another test process could take its free port.
+    def refused(*_args: object, **_kwargs: object) -> NoReturn:
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "refused by the test")
+
+    monkeypatch.setattr(device._client, "_open", refused)
+    since = len(fake_adb.requests)
     original = device._client.devices
     listings = [0]
 
@@ -294,6 +301,7 @@ def test_without_a_boot_id_an_unreachable_server_still_ends_the_pin(
         device.foreground()
     assert caught.value.details["reason"] == "device_changed"
     assert listings[0] == 1  # no new host request
+    assert len(fake_adb.requests) == since
     assert device._broken is not None
     with pytest.raises(DeviceNotFoundError) as again:
         device.foreground()

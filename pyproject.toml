@@ -42,6 +42,7 @@ module-name = "uicrawl"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff==0.17.7",
     "ty==1.4.0",
 ]
@@ -118,7 +119,19 @@ unused-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+# Four processes, as many as a CI machine has processors. The tests of one file stay
+# in one process: those of test_repin_faults.py open about 250,000 connections, and
+# connections timed out when several processes ran them at once.
+# `pytest -n 0` runs everything in one process, for a debugger for example.
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "-n",
+    "4",
+    "--dist",
+    "loadfile",
+]
 # If one test runs longer than this (setup, call and teardown together; a
 # failure in setup or call stops the timer before teardown), print the stack
 # of every thread to show where a hang stands. The timeout itself does not
