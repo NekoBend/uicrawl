@@ -20,26 +20,29 @@ The tests need no device and no adb: they talk to a fake adb server on a loopbac
 
 Guards make a test fail when it
 
-- reaches another address;
+- tries to connect outside the loopback addresses, or to a port that the test has not allowed;
 - starts a program it does not expect;
 - deletes, renames or truncates a file outside its own temporary folder;
 - opens a file of this repository for writing.
 
 Exceptions:
 
-- Deleting and renaming: `__pycache__` and `.pytest_cache` in the repository. Deleting only: a file named as Python's `tempfile` names it, without a suffix, directly in the system's temporary folder.
-- Opening for writing: the caches of the tools in the repository.
+- Deleting, renaming and truncating: `__pycache__` and `.pytest_cache` in the repository.
+- Deleting only: a file whose name matches `tmp[a-z0-9_]{8}`, directly in the system's temporary folder.
+- Opening for writing: the test's own temporary folder, wherever it is, and the caches of the tools in the repository.
 
 What the guards do not see:
 
 - a file outside the repository that a test opens for writing;
 - what a fixture of a class, a module or the session does: they usually run outside the per-test `_guards` fixture.
 
-The exact rules stand in `tests/adbwire/conftest.py`.
+The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.py).
 
 ## Copied files
 
-`tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies. The first line of each names the repository and the commit it comes from; `tests/test_pins.py` checks that this is the commit that `pyproject.toml` requires. Change such a file where it comes from.
+- `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies.
+- The first line of each names the repository and the commit it comes from. `tests/test_pins.py` checks that `pyproject.toml` requires that commit.
+- Change such a file where it comes from.
 
 ## History
 
