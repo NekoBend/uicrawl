@@ -21,9 +21,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Pinned to commits: no version is tagged yet. uiprobe pins the same adbwire.
+    # Pinned to commits: no version is tagged yet. The packages name each other by
+    # commit too, so all of them must name the same ones.
     "adbwire @ git+https://github.com/NekoBend/adbwire.git@b29265aca871b58a40096a20645eb40c4e8bb90f",
-    "uiprobe @ git+https://github.com/NekoBend/uiprobe.git@a4e98fa62592e93a40310cd060207c2d111d0c2e",
+    "stateset @ git+https://github.com/NekoBend/stateset.git@ce86d082fdebf540d9bcc4f593bb16ec826b54a3",
+    "uidrive @ git+https://github.com/NekoBend/uidrive.git@0aacd0f23a4bc3012b42eb83554fab573ad09687",
+    "uiprobe @ git+https://github.com/NekoBend/uiprobe.git@c30b6428c6f9ca881b51fdb48e15cc156665113b",
 ]
 
 [project.scripts]

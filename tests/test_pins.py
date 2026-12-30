@@ -48,7 +48,7 @@ def test_the_lock_holds_the_required_commits() -> None:
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     sources = {p["name"]: p["source"].get("git", "") for p in lock["package"]}
     pins = required()
-    assert set(pins) == {"adbwire", "uiprobe"}
+    assert set(pins) == {"adbwire", "stateset", "uidrive", "uiprobe"}
     [own] = [p for p in lock["package"] if p["name"] == "uicrawl"]
     asked = {r["name"]: r["git"] for r in own["metadata"]["requires-dist"]}
     assert set(asked) == set(pins)
