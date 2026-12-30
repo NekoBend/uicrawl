@@ -4,11 +4,11 @@
 
 Crawl the screens of an Android app, and see the run as a tree.
 
+Preview what a crawl would press on the screen showing now:
+
 ```sh
-uicrawl init                                        # write the settings file
-uicrawl crawl com.example.app --dry-run             # preview the open screen
-uicrawl crawl com.example.app --press --out run1    # press, on an emulator
-uicrawl tree run1                                   # show the run
+uicrawl init                               # write the settings file
+uicrawl crawl com.example.app --dry-run    # press nothing
 ```
 
 - **Previews first:** without `--press` (or `press = true` in the settings file)
@@ -17,8 +17,8 @@ uicrawl tree run1                                   # show the run
   sliders, elements with no label and more ([the rules](docs/scope.md)).
 - **Keeps a record:** a pressing run writes its steps and screens into a new folder.
 
-**Status: alpha.** The commands, the JSON, the files and the Python API may change
-in any version. No version is tagged yet.
+**Status: alpha,** a development snapshot. The commands, the JSON, the files and the
+Python API may change in any version. No version is tagged yet.
 
 ## Installation
 
@@ -30,7 +30,8 @@ pip install git+https://github.com/NekoBend/uicrawl.git
 
 - This also brings the commands `uiprobe`, `uidrive` and `stateset`.
 - For an environment of its own, write `uv tool install` in place of `pip install`.
-  It offers `uicrawl` alone; install uiprobe the same way for `uiprobe devices`.
+  It offers `uicrawl` alone; install uiprobe the same way for `uiprobe devices`
+  and `uiprobe diagnose`.
 - Do not install it beside a uiprobe snapshot that still holds uicrawl: both claim
   the same files.
 
@@ -50,7 +51,15 @@ pip install git+https://github.com/NekoBend/uicrawl.git
 
 ## Example
 
-A part of the tree of a run of the Settings app, shortened:
+On a test emulator, crawl the app and show the run. **This force-stops the app, which
+loses what it had not saved.** Read [Good to know](#good-to-know) first.
+
+```sh
+uicrawl crawl com.example.app --press --out run1
+uicrawl tree run1
+```
+
+A part of such a tree, of the Settings app, shortened:
 
 ```text
 com.android.settings (com.android.settings)
@@ -62,27 +71,28 @@ com.android.settings (com.android.settings)
 │  └─ Airplane mode [no change]
 ```
 
-`·` marks a row that was not pressed, `[no change]` one that left the same screen.
+`·` means no confirmed press: a tap that was cut off may still have reached the
+device. `[no change]` means that the same screen stayed.
 
 ## Good to know
 
 - **Use an emulator, or a test device with test accounts.** Never a phone with your
   own accounts, payment methods or messages ([why](docs/safety.md#real-devices-and-test-accounts)).
-- **A real device needs `--allow-real-device` on every run.** The settings file
-  cannot give it.
+- **Pressing on a real device needs `--allow-real-device`** on every run. The
+  settings file cannot give it.
 - **`press = true` in the settings file makes `uicrawl crawl` press.** `--dry-run`
   always previews.
 - **A pressing run force-stops the app,** at the start and at later restarts. What
   the app had not saved is lost. `--no-restart` leaves out only the first stop.
-- **The rules are no guarantee.** They read labels and structure, not pixels, so an
-  icon without a label says nothing to them ([limits](docs/safety.md#what-the-guards-cannot-see)).
+- **The rules are no guarantee.** They read texts, ids and structure, not pixels, so
+  they cannot tell what an icon shows ([limits](docs/safety.md#what-the-guards-cannot-see)).
 - **It never types.** It does not press password fields and the text fields it
   recognises; a custom field can escape it ([which ones](docs/scope.md#what-a-crawl-presses-and-what-it-never-presses)).
 - **By default it presses only in the app you name,** and checks the window under
   each tap just before it.
-- **A run ends after 300 actions or 30 minutes at the latest** with the settings
-  that `init` writes; a read in progress can run past the time.
-- **A run folder holds the texts of the screens,** which can be personal. Look at it
+- **`init` sets limits of 300 actions and 30 minutes.** A read in progress can
+  finish later.
+- **By default a run folder holds the texts of the screens,** which can be personal. Look at it
   before you share it ([what is recorded](docs/safety.md#texts-in-run-folders)).
 - **It connects only to the adb server,** by default on this computer
   ([network](docs/network.md)).
@@ -92,13 +102,16 @@ com.android.settings (com.android.settings)
 
 ## Requirements
 
-- Python 3.12 or later. Tested on Linux and Windows, not on macOS.
+- Python 3.12 or later. CI covers Linux and Windows, but not macOS.
 - To crawl: `adb` from the Android SDK Platform-Tools, and a device or emulator that
   adb can see.
 - `init` and `tree` need neither.
 
-uicrawl is built on [uiprobe](https://github.com/NekoBend/uiprobe) and
-[adbwire](https://github.com/NekoBend/adbwire); the installation brings both.
+The installation brings what uicrawl is built on, all from GitHub:
+
+- [uiprobe](https://github.com/NekoBend/uiprobe) reads the screen. With it come
+  `uidrive`, which sends the input, and `stateset`, which starts the app.
+- [adbwire](https://github.com/NekoBend/adbwire) speaks to the adb server.
 
 ## Documentation
 
@@ -134,10 +147,10 @@ adb are needed ([more](docs/development.md)).
 
 ```sh
 uv sync --locked
-uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
+uv run pytest
 ```
 
 ## License

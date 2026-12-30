@@ -10,20 +10,32 @@ uv run ty check
 uv run pytest
 ```
 
-CI runs them on Linux and Windows with Python 3.12, 3.13 and 3.14. It also builds the wheel, installs it outside the checkout and compares its files with `src`. macOS is not tested in CI yet.
+CI runs them on Linux and Windows with Python 3.12, 3.13 and 3.14, but not on macOS.
+
+A separate job, with Python 3.12 on both systems, builds the wheel, installs it outside the checkout, starts the commands and compares the names of the package's files with `src/uicrawl`.
 
 ## Tests
 
 The tests need no device and no adb: they talk to a fake adb server on a loopback port.
 
-While a test runs, guards make it fail when it
+Guards make a test fail when it
 
 - reaches another address;
 - starts a program it does not expect;
 - deletes, renames or truncates a file outside its own temporary folder;
 - opens a file of this repository for writing.
 
-Exceptions: the tool caches of the repository, the housekeeping folders `__pycache__` and `.pytest_cache` in it, and the files that Python's `tempfile` makes and removes in the system's temporary folder. What the guards do not see: a file outside the repository that a test opens for writing.
+Exceptions:
+
+- Deleting and renaming: `__pycache__` and `.pytest_cache` in the repository. Deleting only: a file named as Python's `tempfile` names it, without a suffix, directly in the system's temporary folder.
+- Opening for writing: the caches of the tools in the repository.
+
+What the guards do not see:
+
+- a file outside the repository that a test opens for writing;
+- what a fixture of a class, a module or the session does: they usually run outside the per-test `_guards` fixture.
+
+The exact rules stand in `tests/adbwire/conftest.py`.
 
 ## Copied files
 
