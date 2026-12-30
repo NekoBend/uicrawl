@@ -53,6 +53,7 @@ from uicrawl.guards import (
     MAX_ELEMENTS,
     PERMISSION_PACKAGES,
     Detail,
+    _judge_but_editable,
     changed_by_wheel,
     check_also_target,
     container_key,
@@ -1881,14 +1882,14 @@ class CrawlEngine:
             self._abandon_replay()
             return None
         found = _matches(judgement, prints, way.fingerprint)
-        if len(found) == 1 and any(e.editable for e in screen.elements):
-            plain = replace(
-                screen,
-                elements=tuple(replace(e, editable=False) for e in screen.elements),
-            )
+        if (
+            len(found) == 1
+            and any(e.editable for e in screen.elements)
+            and any(prints.of(d.element) == way.fingerprint for d in judgement.skipped)
+        ):
             # The screen is a target screen, so its package is in front.
-            judged = judge(
-                plain, self._package, self._policy, foreground=screen.package
+            judged = _judge_but_editable(
+                screen, self._package, self._policy, foreground=screen.package
             )
             if len(_matches(judged, prints, way.fingerprint)) != 1:
                 found = []

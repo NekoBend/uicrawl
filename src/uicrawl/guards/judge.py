@@ -51,6 +51,7 @@ from uicrawl.guards.tree import (
     _Agg,
     _Grid,
     _is_dialog,
+    _is_known_field,
     _is_number_only,
     _is_slider,
     _is_text_field,
@@ -71,7 +72,7 @@ from uicrawl.guards.words import (
 from uiprobe.model import Bounds  # noqa: TC001 (a runtime import in the former guards.py)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from uiprobe.model import Element, Screen
 
@@ -85,8 +86,12 @@ class _Judge:
         target_package: str,
         policy: Policy,
         foreground: str | None,
+        *,
+        is_field: Callable[[Element], bool] = _is_text_field,
     ) -> None:
         self.screen = screen
+        # What ``text_input`` counts as a text field (see `_judge_but_editable`).
+        self.is_field = is_field
         self.policy = policy
         # The exception phrases by their normalized form (see `_excusing_phrase`).
         self._phrases = {normalize(phrase): phrase for phrase in policy.except_phrases}
@@ -689,7 +694,7 @@ class _Judge:
             cached = self._contrib[i] = (
                 i if element.package != self.target else _NONE,
                 i if element.package in PERMISSION_PACKAGES else _NONE,
-                i if _is_text_field(element) else _NONE,
+                i if self.is_field(element) else _NONE,
                 i
                 if _PASSWORD in element.flags or (clickable and self.sub_password[i])
                 else _NONE,
@@ -1409,6 +1414,7 @@ def _apply_phrases(
             target_package,
             policy,
             foreground,
+            is_field=state.is_field,
         ).decide(i)
         if not other.reasons:
             before = decisions[k]
@@ -1555,6 +1561,25 @@ def judge(
     Raises:
         ValueError: Two elements of the screen have the same id.
     """
+    return _judgement(screen, target_package, policy, foreground, _is_text_field)
+
+
+def _judge_but_editable(
+    screen: Screen, target_package: str, policy: Policy, *, foreground: str | None
+) -> Judgement:
+    """`judge` as if ``text_input`` were not given for an editable element: the
+    rows that would be pressable without that rule. Never a ground for a tap;
+    a replay counts with it which rows one fingerprint may mean."""
+    return _judgement(screen, target_package, policy, foreground, _is_known_field)
+
+
+def _judgement(
+    screen: Screen,
+    target_package: str,
+    policy: Policy,
+    foreground: str | None,
+    is_field: Callable[[Element], bool],
+) -> Judgement:
     elements = screen.elements
     if len(elements) > MAX_ELEMENTS:
         if len({element.id for element in elements}) != len(elements):
@@ -1569,7 +1594,7 @@ def judge(
                 if _CLICKABLE in element.flags
             )
         )
-    state = _Judge(screen, target_package, policy, foreground)
+    state = _Judge(screen, target_package, policy, foreground, is_field=is_field)
     decisions = tuple(
         state.decide(i) for i, element in enumerate(elements) if state.clickable[i]
     )

@@ -22,6 +22,7 @@ from .helpers import (
     _detail,
     decision,
     el,
+    make_screen,
     reasons,
     run,
     t_mobile_row,
@@ -179,6 +180,29 @@ def test_a_row_is_refused_only_where_its_editable_part_is_pressed() -> None:
     assert (detail.reason, detail.element_id) == ("text_input", "e3")
     assert reasons(run([row, middle]), "e2") == ()
     assert reasons(run([row, replace(edge, editable=True)]), "e2") == ()
+
+
+def test_the_judgement_for_a_replay_leaves_out_only_the_editable_rule() -> None:
+    editable = replace(el("e2", text="Note", cls="android.view.View"), editable=True)
+    known = el(
+        "e3", text="x", cls="android.widget.EditText", bounds=(50, 200, 250, 250)
+    )
+    secret = el(
+        "e4", text="x", flags=("clickable", "password"), bounds=(50, 300, 250, 350)
+    )
+    screen = make_screen([editable, known, secret])
+    usual = guards.judge(screen, PKG, Policy(), foreground=PKG)
+    other = guards._judge_but_editable(screen, PKG, Policy(), foreground=PKG)
+    assert [d.reasons for d in usual.decisions] == [
+        ("text_input",),
+        ("text_input",),
+        ("text_input", "password_field"),
+    ]
+    assert [d.reasons for d in other.decisions] == [
+        (),
+        ("text_input",),
+        ("text_input", "password_field"),
+    ]
 
 
 def test_clickable_container_of_a_text_field_is_not_a_text_input() -> None:
