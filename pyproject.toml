@@ -118,7 +118,7 @@ unused-ignore-comment = "error"
 testpaths = ["tests"]
 # Four processes, as many as a CI machine has processors. The tests of one file stay
 # in one process: those of test_repin_faults.py open about 250,000 connections, and
-# on Windows connections timed out when several processes ran them at once.
+# connections timed out when several processes ran them at once.
 # `pytest -n 0` runs everything in one process, for a debugger for example.
 addopts = [
     "-ra",

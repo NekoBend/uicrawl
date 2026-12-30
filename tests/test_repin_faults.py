@@ -18,6 +18,8 @@ from __future__ import annotations
 import contextlib
 import functools
 import os
+import socket
+import struct
 from typing import TYPE_CHECKING
 
 import pytest
@@ -59,6 +61,8 @@ KINDS: dict[str, Callable[[], Exception]] = {
 }
 CHANGING = ("input ", "monkey ", "am ")
 LIMITS = Limits(actions=4)
+# On, for 0 seconds: `struct linger` holds two shorts on Windows, two ints elsewhere.
+NO_LINGER = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
 OTHER_BOOT = "0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e"
 
 
@@ -111,6 +115,24 @@ def _cheap_pure_work(monkeypatch: pytest.MonkeyPatch) -> None:
     cached = functools.lru_cache(maxsize=None)(words._is_invisible)
     monkeypatch.setattr(words, "_is_invisible", cached)
     monkeypatch.setattr(os, "fsync", lambda _fd: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_waiting_sockets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Close every connection with a reset, so that none stays in TIME_WAIT.
+
+    This file opens about 250,000 connections. Closed the usual way they fill
+    the system's table of waiting sockets, and a new connection then timed out
+    now and then. The client closes only after it has read what it asked for.
+    """
+    original = AdbClient._open
+
+    def opened(client: AdbClient, timeout: float | None = None) -> socket.socket:
+        sock = original(client, timeout)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, NO_LINGER)
+        return sock
+
+    monkeypatch.setattr(AdbClient, "_open", opened)
 
 
 def crawl_with(
