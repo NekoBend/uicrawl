@@ -29,7 +29,7 @@ Exceptions:
 
 - Deleting, renaming and truncating: `__pycache__` and `.pytest_cache` in the repository.
 - Deleting only: a file whose name matches `tmp[a-z0-9_]{8}`, directly in the system's temporary folder.
-- Opening for writing: the test's own temporary folder, wherever it is, and the caches of the tools in the repository.
+- Opening for writing: the test's own temporary folder, wherever it is; in the repository the known caches of the tools, and names that begin with `.coverage`.
 
 What the guards do not see:
 

@@ -81,7 +81,8 @@ device. `[no change]` means that the same screen stayed.
 - **Pressing on a real device needs `--allow-real-device`** on every run. The
   settings file cannot give it.
 - **`press = true` in the settings file makes `uicrawl crawl` press,** once it has a
-  folder for the run (`--out` or `runs_dir`). `--dry-run` always previews.
+  folder for the run (`--out` or `runs_dir`). With `--dry-run` it never presses;
+  leave out `--out` then.
 - **A pressing run force-stops the app,** at the start and at later restarts. What
   the app had not saved is lost. `--no-restart` leaves out only the first stop.
 - **The rules are no guarantee.** They read texts, ids and structure, not pixels, so
