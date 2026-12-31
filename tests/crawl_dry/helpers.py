@@ -137,6 +137,24 @@ def assert_read_only(fake_adb: FakeAdbServer, android: FakeAndroid) -> None:
         probe = re.sub(r"^dumpsys input_method\Z", "", command)
         assert not any(word in probe for word in FORBIDDEN), command
         assert not command.startswith("wm size "), command
+    assert_dumps_are_cleaned_up(commands)
+
+
+def assert_dumps_are_cleaned_up(commands: list[str]) -> None:
+    """Each dump is made, read and removed, in this order and in one folder."""
+    of_dumps = [c for c in commands if re.search(DUMP_FOLDER, c)]
+    folders = [c.split()[3] for c in of_dumps if c.startswith("mkdir ")]
+    assert folders
+    assert len(set(folders)) == len(folders)
+    assert of_dumps == [
+        command
+        for folder in folders
+        for command in (
+            f"mkdir -m 700 {folder} && uiautomator dump {folder}/screen.xml",
+            f"cat {folder}/screen.xml",
+            f"rm -f {folder}/screen.xml; rmdir {folder}",
+        )
+    ]
 
 
 def crawl(

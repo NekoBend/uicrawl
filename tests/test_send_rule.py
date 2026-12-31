@@ -347,7 +347,7 @@ def instrumented_run(
         log.events.append(("read", command))
         return android._shell(command)
 
-    android.override(re.compile(r"^(?:dumpsys |uiautomator |cat )"), read)
+    android.override(re.compile(r"^(?:dumpsys |mkdir |cat )"), read)
 
     instrument_decisions(log, monkeypatch)
 

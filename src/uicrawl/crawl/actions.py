@@ -135,9 +135,9 @@ class Observation:
     least 0 and below 2**40.
 
     ``reads_intact`` (default False) says that a failed dump failed cleanly:
-    no dump came out (``uiautomator dump`` did not report a dump, or the dump
-    file was missing or empty) or the hierarchy had element ids that are not
-    unique, and nothing happened to the device's connection during the reads
+    no dump came out (its folder could not be made, ``uiautomator dump`` did not
+    report a dump, or the dump file was missing or empty) or the hierarchy had
+    element ids that are not unique, and nothing happened to the device's connection during the reads
     (the driver sets it; a timeout, or an XML the parser refuses, is never
     clean). ``epoch`` (default None) is the pin epoch sampled before the
     reads began and unchanged after them, and ``window`` (default None) names

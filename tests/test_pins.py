@@ -24,6 +24,13 @@ COPIED = re.compile(
     r"# Copied from NekoBend/(\w+), tests/[\w/]+\.py, commit ([0-9a-f]{40})\."
 )
 FOLDER = ROOT / "tests" / "adbwire"
+# Where each copy comes from; the other files of the shared folder: adbwire.
+HOMES = {
+    "conftest.py": "uiprobe",
+    "clip_device.py": "uidrive",
+    "fake_device.py": "uiprobe",
+    "adbwire/offline_rules.py": "uiprobe",
+}
 
 
 def required() -> dict[str, str]:
@@ -34,6 +41,7 @@ def required() -> dict[str, str]:
         match = REQUIRED.fullmatch(requirement)
         assert match, requirement
         assert match[1] == match[2]
+        assert match[1] not in found, requirement
         found[match[1]] = match[3]
     return found
 
@@ -75,24 +83,19 @@ def test_the_lock_holds_the_required_commits() -> None:
     pins = required()
     assert set(commits()) == {"adbwire", "stateset", "uidrive", "uiprobe"}
     requires = locked()["uicrawl"]["metadata"]["requires-dist"]
-    assert {r["name"]: r["git"] for r in requires} == {
-        name: f"https://github.com/NekoBend/{name}.git?rev={pin}"
+    assert sorted((r["name"], r["git"]) for r in requires) == sorted(
+        (name, f"https://github.com/NekoBend/{name}.git?rev={pin}")
         for name, pin in pins.items()
-    }
+    )
 
 
 def test_every_copy_is_from_a_required_commit() -> None:
     pins = commits()
     found = copies()
-    assert {
-        "conftest.py",
-        "clip_device.py",
-        "fake_device.py",
-        "adbwire/offline_rules.py",
-    } <= set(found)
-    assert {name: pins[repository] for name, (repository, _) in found.items()} == {
-        name: commit for name, (_, commit) in found.items()
-    }
+    assert set(HOMES) <= set(found)
+    for name, (repository, commit) in found.items():
+        assert repository == HOMES.get(name, "adbwire"), name
+        assert commit == pins[repository], name
 
 
 def test_every_file_of_the_shared_folder_is_a_copy() -> None:
