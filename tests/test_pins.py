@@ -1,5 +1,8 @@
 """One commit of each dependency is required, locked and copied from.
 
+pyproject.toml names the commit, or the tag of a version; then uv.lock says which
+commit that is.
+
 The shared test parts are copies whose first line names the repository and the
 commit. A dependency that moves on without them would be tested with the fake
 device and the guards of another version.
@@ -12,24 +15,56 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# A commit, or the tag of a version: uv.lock says which commit a tag named.
 REQUIRED = re.compile(
-    r"(\w+) @ git\+https://github\.com/NekoBend/(\w+)\.git@([0-9a-f]{40})"
+    r"(\w+) @ git\+https://github\.com/NekoBend/(\w+)\.git"
+    r"@([0-9a-f]{40}|v[0-9][0-9a-z.]*)"
 )
 COPIED = re.compile(
     r"# Copied from NekoBend/(\w+), tests/[\w/]+\.py, commit ([0-9a-f]{40})\."
 )
 FOLDER = ROOT / "tests" / "adbwire"
+# Where each copy comes from; the other files of the shared folder: adbwire.
+HOMES = {
+    "conftest.py": "uiprobe",
+    "clip_device.py": "uidrive",
+    "fake_device.py": "uiprobe",
+    "adbwire/offline_rules.py": "uiprobe",
+}
 
 
 def required() -> dict[str, str]:
-    """The commit that pyproject.toml pins of each dependency."""
+    """The commit or the tag that pyproject.toml pins of each dependency."""
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     found = {}
     for requirement in tomllib.loads(text)["project"]["dependencies"]:
         match = REQUIRED.fullmatch(requirement)
         assert match, requirement
         assert match[1] == match[2]
+        assert match[1] not in found, requirement
         found[match[1]] = match[3]
+    return found
+
+
+def locked() -> dict[str, dict]:
+    """The packages of uv.lock by name; none may stand there twice."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    names = [package["name"] for package in lock["package"]]
+    assert len(names) == len(set(names))
+    return {package["name"]: package for package in lock["package"]}
+
+
+def commits() -> dict[str, str]:
+    """The commit that uv.lock holds of each dependency."""
+    found = {}
+    for name, pin in required().items():
+        package = locked()[name]
+        address, _, commit = package["source"]["git"].partition("#")
+        assert address == f"https://github.com/NekoBend/{name}.git?rev={pin}"
+        assert re.fullmatch(r"[0-9a-f]{40}", commit), commit
+        # A pin is that very commit, or the tag of the locked version.
+        assert pin in {commit, f"v{package['version']}"}
+        found[name] = commit
     return found
 
 
@@ -45,30 +80,22 @@ def copies() -> dict[str, tuple[str, str]]:
 
 
 def test_the_lock_holds_the_required_commits() -> None:
-    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-    sources = {p["name"]: p["source"].get("git", "") for p in lock["package"]}
     pins = required()
-    assert set(pins) == {"adbwire", "stateset", "uidrive", "uiprobe"}
-    [own] = [p for p in lock["package"] if p["name"] == "uicrawl"]
-    asked = {r["name"]: r["git"] for r in own["metadata"]["requires-dist"]}
-    assert set(asked) == set(pins)
-    for name, commit in pins.items():
-        assert sources[name].endswith(f"?rev={commit}#{commit}"), sources[name]
-        assert asked[name].endswith(f"?rev={commit}"), asked[name]
+    assert set(commits()) == {"adbwire", "stateset", "uidrive", "uiprobe"}
+    requires = locked()["uicrawl"]["metadata"]["requires-dist"]
+    assert sorted((r["name"], r["git"]) for r in requires) == sorted(
+        (name, f"https://github.com/NekoBend/{name}.git?rev={pin}")
+        for name, pin in pins.items()
+    )
 
 
 def test_every_copy_is_from_a_required_commit() -> None:
-    pins = required()
+    pins = commits()
     found = copies()
-    assert {
-        "conftest.py",
-        "clip_device.py",
-        "fake_device.py",
-        "adbwire/offline_rules.py",
-    } <= set(found)
-    assert {name: pins[repository] for name, (repository, _) in found.items()} == {
-        name: commit for name, (_, commit) in found.items()
-    }
+    assert set(HOMES) <= set(found)
+    for name, (repository, commit) in found.items():
+        assert repository == HOMES.get(name, "adbwire"), name
+        assert commit == pins[repository], name
 
 
 def test_every_file_of_the_shared_folder_is_a_copy() -> None:

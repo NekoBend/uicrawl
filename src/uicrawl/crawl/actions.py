@@ -135,16 +135,16 @@ class Observation:
     least 0 and below 2**40.
 
     ``reads_intact`` (default False) says that a failed dump failed cleanly:
-    no dump came out (``uiautomator dump`` did not report a dump, or the dump
-    file was missing or empty) or the hierarchy had element ids that are not
-    unique, and nothing happened to the device's connection during the reads
-    (the driver sets it; a timeout, or an XML the parser refuses, is never
-    clean). ``epoch`` (default None) is the pin epoch sampled before the
-    reads began and unchanged after them, and ``window`` (default None) names
-    the window that had the input focus (the driver: its owner, title and
-    hash), so a streak tells one activity's window from another's. Only 3
-    clean failed dumps in a row with the same ``epoch``, the same ``window``
-    and the target app itself as ``foreground`` let
+    no dump came out (its folder could not be made, ``uiautomator dump`` did not
+    report a dump, or the dump file was missing or empty) or the hierarchy had
+    element ids that are not unique, and nothing happened to the device's
+    connection during the reads (the driver sets it; a timeout, or an XML the
+    parser refuses, is never clean). ``epoch`` (default None) is the pin epoch
+    sampled before the reads began and unchanged after them, and ``window``
+    (default None) names the window that had the input focus (the driver: its
+    owner, title and hash), so a streak tells one activity's window from
+    another's. Only 3 clean failed dumps in a row with the same ``epoch``, the
+    same ``window`` and the target app itself as ``foreground`` let
     ``Policy.on_unreadable_screen`` act; with the defaults the engine stops as
     it always did. All three are ignored when the screen was read.
 

@@ -148,7 +148,7 @@ def test_a_noop_callback_changes_nothing_that_is_sent(tmp_path, fake_adb, androi
             on_progress=on_progress,
         )
         sent = [
-            re.sub(r"uiprobe-[0-9a-f]+\.xml", "uiprobe-X.xml", c)
+            re.sub(r"uiprobe-[0-9a-f]{16}", "uiprobe-X", c)
             for _, _, c in fake_adb.commands[before:]
         ]
         records = [

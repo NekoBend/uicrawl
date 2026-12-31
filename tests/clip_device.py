@@ -1,4 +1,4 @@
-# Copied from NekoBend/uidrive, tests/clip_device.py, commit 8b34d4e36dae269a9ce725304ab504538555a816.
+# Copied from NekoBend/uidrive, tests/clip_device.py, commit 818dc8a7f22585e5369b5d1f597cca0e176dbaf0.
 """A fake device on which one command writes the clipboard helper's file and
 starts the helper.
 

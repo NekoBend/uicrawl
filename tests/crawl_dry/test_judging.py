@@ -48,7 +48,7 @@ def test_cli_preview_sends_only_read_commands(fake_adb, android, capsys):
     assert code == 0
     assert_read_only(fake_adb, android)
     commands = device_commands(fake_adb)
-    assert any(c.startswith("uiautomator dump ") for c in commands)
+    assert any(" && uiautomator dump " in c for c in commands)
     assert "dumpsys input_method" in commands
 
 
