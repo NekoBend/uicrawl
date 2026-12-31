@@ -8,12 +8,15 @@ holds the reason.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from tests import family
+from tests.adbwire.fake_adb_server import FakeAdbServer
 from tests.fake_device import FakeAndroid
+from uicrawl import Device
 from uicrawl.cli import crawl_press
 from uicrawl.settings import SETTINGS_FILE, render_default_settings
 from uiprobe.errors import DumpError
@@ -31,6 +34,23 @@ def test_the_hidden_text_rule_covers_the_reason():
     assert "secret" not in error.message
     assert "secret" not in json.dumps(error.details)
     assert error.message.startswith("uiautomator dump failed (the device said: (")
+
+
+def test_the_hidden_text_rule_covers_a_folder_that_could_not_be_made():
+    # The words are those of the installed uiprobe: a fake device refuses mkdir.
+    with FakeAdbServer() as server:
+        android = FakeAndroid(
+            server, CRAWL_SERIAL, SCREENS, start="home", transport_id=TRANSPORT
+        )
+        said = b"mkdir: '/data/local/tmp/secret': No space left on device\n"
+        android.override(re.compile(r"^mkdir "), lambda _command: said)
+        with pytest.raises(DumpError) as caught:
+            Device(adb_server=server.address).dump()
+    error = caught.value
+    assert "secret" in error.message
+    crawl_press._hide_device_text(error)
+    assert "secret" not in error.message
+    assert "secret" not in json.dumps(error.details)
 
 
 @pytest.mark.parametrize("flag", [[], ["--no-record-text"]])
