@@ -40,11 +40,15 @@ ACTIVITIES = re.compile(r"^dumpsys activity activities\Z")
 OTHER_APP = f"  mFocusedApp=ActivityRecord{{1 u0 {OTHER}/.Main t3}}\n"
 
 
+# The folder that a dump makes for itself and removes again.
+DUMP_FOLDER = r"/data/local/tmp/uiprobe-[0-9a-f]{16}"
+
+
 # What a preview may send: the reads of dump, foreground and keyboard_shown.
 READ_ONLY = (
-    re.compile(r"^uiautomator dump /data/local/tmp/uiprobe-[0-9a-f]{16}\.xml\Z"),
-    re.compile(r"^rm -f /data/local/tmp/uiprobe-[0-9a-f]{16}\.xml\Z"),
-    re.compile(r"^cat /data/local/tmp/uiprobe-[0-9a-f]{16}\.xml\Z"),
+    re.compile(rf"^mkdir -m 700 ({DUMP_FOLDER}) && uiautomator dump \1/screen\.xml\Z"),
+    re.compile(rf"^rm -f ({DUMP_FOLDER})/screen\.xml; rmdir \1\Z"),
+    re.compile(rf"^cat {DUMP_FOLDER}/screen\.xml\Z"),
     re.compile(r"^wm size\Z"),
     re.compile(r"^getprop (?:ro\.build\.version\.sdk|ro\.kernel\.qemu)\Z"),
     re.compile(r"^dumpsys (?:window|activity activities|input_method)\Z"),

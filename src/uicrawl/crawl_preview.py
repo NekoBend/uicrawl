@@ -48,10 +48,11 @@ def preview(device: Device, package: str, policy: Policy | None = None) -> Previ
     Nothing is pressed or launched and no file is written on this computer:
     the device sees only the commands of ``Device.dump``, ``Device.foreground``
     and ``Device.keyboard_shown``, and of ``Device.home_package`` when the
-    policy lists other apps (the dump writes its own temporary file on the
-    device and tries to remove it afterwards; if the removal fails, the file
-    can stay on the device). It acts on whatever is showing now; it does
-    not start the app or bring it to the front. When the foreground app is
+    policy lists other apps (each dump has a folder of its own on the
+    device that only the shell user can enter; it is removed with its file
+    afterwards, and if that fails both can stay on the device). It acts
+    on whatever is showing now; it does not start the app or bring it to the
+    front. When the foreground app is
     unknown, or is neither `package` nor listed in ``policy.also_target``, or
     when the screen belongs to another package than the app in front, every
     candidate gets ``outside_target_app``, except on a screen over the

@@ -1,5 +1,8 @@
 """One commit of each dependency is required, locked and copied from.
 
+pyproject.toml names the commit, or the tag of a version; then uv.lock says which
+commit that is.
+
 The shared test parts are copies whose first line names the repository and the
 commit. A dependency that moves on without them would be tested with the fake
 device and the guards of another version.
@@ -12,8 +15,10 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# A commit, or the tag of a version: uv.lock says which commit a tag named.
 REQUIRED = re.compile(
-    r"(\w+) @ git\+https://github\.com/NekoBend/(\w+)\.git@([0-9a-f]{40})"
+    r"(\w+) @ git\+https://github\.com/NekoBend/(\w+)\.git"
+    r"@([0-9a-f]{40}|v[0-9][0-9a-z.]*)"
 )
 COPIED = re.compile(
     r"# Copied from NekoBend/(\w+), tests/[\w/]+\.py, commit ([0-9a-f]{40})\."
@@ -22,7 +27,7 @@ FOLDER = ROOT / "tests" / "adbwire"
 
 
 def required() -> dict[str, str]:
-    """The commit that pyproject.toml pins of each dependency."""
+    """The commit or the tag that pyproject.toml pins of each dependency."""
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     found = {}
     for requirement in tomllib.loads(text)["project"]["dependencies"]:
@@ -30,6 +35,28 @@ def required() -> dict[str, str]:
         assert match, requirement
         assert match[1] == match[2]
         found[match[1]] = match[3]
+    return found
+
+
+def locked() -> dict[str, dict]:
+    """The packages of uv.lock by name; none may stand there twice."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    names = [package["name"] for package in lock["package"]]
+    assert len(names) == len(set(names))
+    return {package["name"]: package for package in lock["package"]}
+
+
+def commits() -> dict[str, str]:
+    """The commit that uv.lock holds of each dependency."""
+    found = {}
+    for name, pin in required().items():
+        package = locked()[name]
+        address, _, commit = package["source"]["git"].partition("#")
+        assert address == f"https://github.com/NekoBend/{name}.git?rev={pin}"
+        assert re.fullmatch(r"[0-9a-f]{40}", commit), commit
+        # A pin is that very commit, or the tag of the locked version.
+        assert pin in {commit, f"v{package['version']}"}
+        found[name] = commit
     return found
 
 
@@ -45,20 +72,17 @@ def copies() -> dict[str, tuple[str, str]]:
 
 
 def test_the_lock_holds_the_required_commits() -> None:
-    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-    sources = {p["name"]: p["source"].get("git", "") for p in lock["package"]}
     pins = required()
-    assert set(pins) == {"adbwire", "stateset", "uidrive", "uiprobe"}
-    [own] = [p for p in lock["package"] if p["name"] == "uicrawl"]
-    asked = {r["name"]: r["git"] for r in own["metadata"]["requires-dist"]}
-    assert set(asked) == set(pins)
-    for name, commit in pins.items():
-        assert sources[name].endswith(f"?rev={commit}#{commit}"), sources[name]
-        assert asked[name].endswith(f"?rev={commit}"), asked[name]
+    assert set(commits()) == {"adbwire", "stateset", "uidrive", "uiprobe"}
+    requires = locked()["uicrawl"]["metadata"]["requires-dist"]
+    assert {r["name"]: r["git"] for r in requires} == {
+        name: f"https://github.com/NekoBend/{name}.git?rev={pin}"
+        for name, pin in pins.items()
+    }
 
 
 def test_every_copy_is_from_a_required_commit() -> None:
-    pins = required()
+    pins = commits()
     found = copies()
     assert {
         "conftest.py",
