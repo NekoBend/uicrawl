@@ -60,7 +60,12 @@ def test_the_lock_holds_the_required_commits() -> None:
 def test_every_copy_is_from_a_required_commit() -> None:
     pins = required()
     found = copies()
-    assert {"conftest.py", "fake_device.py", "adbwire/offline_rules.py"} <= set(found)
+    assert {
+        "conftest.py",
+        "clip_device.py",
+        "fake_device.py",
+        "adbwire/offline_rules.py",
+    } <= set(found)
     assert {name: pins[repository] for name, (repository, _) in found.items()} == {
         name: commit for name, (_, commit) in found.items()
     }

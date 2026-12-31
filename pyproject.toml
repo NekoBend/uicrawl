@@ -24,8 +24,8 @@ dependencies = [
     # Pinned to commits: no version is tagged yet. The packages name each other by
     # commit too, so all of them must name the same ones.
     "adbwire @ git+https://github.com/NekoBend/adbwire.git@b29265aca871b58a40096a20645eb40c4e8bb90f",
-    "stateset @ git+https://github.com/NekoBend/stateset.git@ce86d082fdebf540d9bcc4f593bb16ec826b54a3",
-    "uidrive @ git+https://github.com/NekoBend/uidrive.git@0aacd0f23a4bc3012b42eb83554fab573ad09687",
+    "stateset @ git+https://github.com/NekoBend/stateset.git@369c753e392eee29c09f77d1088983c8c5b97b0b",
+    "uidrive @ git+https://github.com/NekoBend/uidrive.git@8b34d4e36dae269a9ce725304ab504538555a816",
     "uiprobe @ git+https://github.com/NekoBend/uiprobe.git@c30b6428c6f9ca881b51fdb48e15cc156665113b",
 ]
 
@@ -109,7 +109,7 @@ ignore = [
 # The first line of a copied file names the full commit that it comes from.
 "tests/adbguest/*.py" = ["E501"]
 "tests/adbwire/*.py" = ["E501"]
-"tests/{conftest,fake_device}.py" = ["E501"]
+"tests/{clip_device,conftest,fake_device}.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 # The packages that uicrawl is built with sort beside it, not as third party.

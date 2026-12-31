@@ -55,12 +55,15 @@ from tests.adbwire.request_checks import (
     flags_of_marked,
     writes,
 )
-from tests.fake_device import El, FakeAndroid, Screen
+from tests.clip_device import ClipAndroid
+from tests.fake_device import El, Screen
 from uicrawl import Device
 from uidrive.clipboard import _ClipboardMixin
 from uidrive.input import _InputMixin
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from tests.adbwire.fake_adb_server import FakeAdbServer
 
 SRC = Path(uicrawl.__file__).parent.parent
@@ -352,6 +355,20 @@ def _record_requests(
     return records
 
 
+class _EveryRequestAndroid(ClipAndroid):
+    """The device with the clipboard helper that has a vibrator too.
+
+    `ClipAndroid` takes no `vibrator`, and `FakeAndroid` asks for the admitted
+    requests once, after its settings are stored.
+    """
+
+    def allowed(
+        self, extra_packages: Collection[str] = ()
+    ) -> dict[str, tuple[re.Pattern[str], ...]]:
+        self.vibrator = True
+        return super().allowed(extra_packages)
+
+
 def _send_everything(device: Device) -> None:
     """Every send method once, and the long press and the wheel turn."""
     device.dump()
@@ -373,9 +390,9 @@ def _send_everything(device: Device) -> None:
 def test_every_unmarked_request_starts_with_what_its_mixin_declares(
     fake_adb: FakeAdbServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    FakeAndroid(
+    _EveryRequestAndroid(
         fake_adb, SERIAL, _screens(), start="main", transport_id=7,
-        general_swipes=True, wheel=True, clipboard=True, vibrator=True,
+        general_swipes=True, wheel=True,
     )  # fmt: skip
     records = _record_requests(monkeypatch, Device)
     _send_everything(Device(adb_server=fake_adb.address))

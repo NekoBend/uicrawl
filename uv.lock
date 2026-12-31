@@ -124,7 +124,7 @@ wheels = [
 [[package]]
 name = "stateset"
 version = "0.1.0a1.dev0"
-source = { git = "https://github.com/NekoBend/stateset.git?rev=ce86d082fdebf540d9bcc4f593bb16ec826b54a3#ce86d082fdebf540d9bcc4f593bb16ec826b54a3" }
+source = { git = "https://github.com/NekoBend/stateset.git?rev=369c753e392eee29c09f77d1088983c8c5b97b0b#369c753e392eee29c09f77d1088983c8c5b97b0b" }
 dependencies = [
     { name = "adbguest" },
     { name = "adbwire" },
@@ -178,8 +178,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "adbwire", git = "https://github.com/NekoBend/adbwire.git?rev=b29265aca871b58a40096a20645eb40c4e8bb90f" },
-    { name = "stateset", git = "https://github.com/NekoBend/stateset.git?rev=ce86d082fdebf540d9bcc4f593bb16ec826b54a3" },
-    { name = "uidrive", git = "https://github.com/NekoBend/uidrive.git?rev=0aacd0f23a4bc3012b42eb83554fab573ad09687" },
+    { name = "stateset", git = "https://github.com/NekoBend/stateset.git?rev=369c753e392eee29c09f77d1088983c8c5b97b0b" },
+    { name = "uidrive", git = "https://github.com/NekoBend/uidrive.git?rev=8b34d4e36dae269a9ce725304ab504538555a816" },
     { name = "uiprobe", git = "https://github.com/NekoBend/uiprobe.git?rev=c30b6428c6f9ca881b51fdb48e15cc156665113b" },
 ]
 
@@ -194,7 +194,7 @@ dev = [
 [[package]]
 name = "uidrive"
 version = "0.1.0a1.dev0"
-source = { git = "https://github.com/NekoBend/uidrive.git?rev=0aacd0f23a4bc3012b42eb83554fab573ad09687#0aacd0f23a4bc3012b42eb83554fab573ad09687" }
+source = { git = "https://github.com/NekoBend/uidrive.git?rev=8b34d4e36dae269a9ce725304ab504538555a816#8b34d4e36dae269a9ce725304ab504538555a816" }
 dependencies = [
     { name = "adbguest" },
     { name = "adbwire" },
