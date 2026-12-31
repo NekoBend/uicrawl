@@ -45,6 +45,7 @@ The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.p
 - `tests/adbwire/`, `tests/conftest.py` and `tests/fake_device.py` are copies.
 - The first line of each names the repository and the commit it comes from. `tests/test_pins.py` checks that `pyproject.toml` requires that commit.
 - Change such a file where it comes from.
+- What only the tests of uicrawl share stands in `conftest.py` at the top of the repository.
 
 ## History
 
