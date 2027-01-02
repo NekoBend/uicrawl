@@ -12,9 +12,11 @@ The source is read with ast: each ``from TOOL.module import name``, also inside
 a function or for type checking only, and each attribute of a variable or an
 attribute called ``device``. ``import TOOL``, ``from TOOL import *`` and the
 import of a whole module with ``from TOOL import module`` are refused, as the
-names used through them would not be seen; so are a device that is given another
-name by an assignment, and ``getattr`` of a device without a literal name. Not
-seen: a device handed to a parameter of another name.
+names used through them would not be seen. So are an assignment that gives a
+device another name, also as part of a tuple, a collection or a condition, and a
+plain ``getattr(device, name)`` or ``hasattr`` whose name is no literal. Not seen:
+a device that gets another name in any other way (a parameter, a loop, a ``with``,
+the result of a call such as ``Device()``), and ``getattr`` called by another name.
 """
 
 from __future__ import annotations
@@ -224,11 +226,26 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
                 found.add(str(name.value))
         elif isinstance(node, ast.Assign | ast.AnnAssign | ast.NamedExpr):
             to = node.targets if isinstance(node, ast.Assign) else [node.target]
-            other = node.value is not None and _is_device(node.value)
-            assert not other or all(_is_device(t) for t in to), (
+            same = node.value is not None and _is_device(node.value)
+            same = same and all(_is_device(t) for t in to)
+            assert same or not _may_be_device(node.value), (
                 f"line {node.lineno}: a device under another name is not followed"
             )
     return found
+
+
+def _may_be_device(node: ast.expr | None) -> bool:
+    """Whether a value is a device, holds one, or is one in some case: looked for
+    in tuples, lists, sets, dicts, ``if`` expressions and ``and`` and ``or``."""
+    if node is None:
+        return False
+    if isinstance(node, ast.Tuple | ast.List | ast.Set):
+        return any(_may_be_device(e) for e in node.elts)
+    if isinstance(node, ast.Dict | ast.BoolOp):
+        return any(_may_be_device(v) for v in node.values)
+    if isinstance(node, ast.IfExp):
+        return _may_be_device(node.body) or _may_be_device(node.orelse)
+    return _is_device(node)
 
 
 def _is_device(node: ast.expr) -> bool:
@@ -326,6 +343,10 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "other = self.device",
         "other: Device = device",
         "print(other := device)",
+        "other, seconds = device, 5",
+        "other = device if device is not None else another",
+        "other = self.device or another",
+        "held = {'one': [device]}",
         "getattr(device, name)",
     ],
 )
