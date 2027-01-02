@@ -101,7 +101,7 @@ Right before a tap or a scroll is sent, the gate does this, in this order (the t
    4. the uid read again (`cover_unknown`, `target_uid`);
    5. a window that `dumpsys input` does not tell, a display that it calls rotated included (`cover_unknown`, with one of [these values](#when-the-window-cannot-be-told));
    6. the ownership of the window at the point (`covered_by_other`);
-   7. for a scroll and the text part of a switch row, its title: the two reads of the focused window do not give one title (`cover_unknown`, `focus_title`; the record then has the focus's own reason, which comes before), or the window at the point has another one (`covered_by_other`).
+   7. for a scroll and the text part of a switch row, its title: the window at the point has another one than the focused window (`covered_by_other`). When the two reads of the focused window give no one title, the answer is `cover_unknown` with `focus_title`, but it is never recorded: a reason of step 2 or 3 of the list before, such as `focus_changed`, comes first.
 5. It takes the time again, and last compares whether anything happened to the pin since the action was chosen. When something did, the reason is `device_reconnected`; else, when the time is up, `time_limit`; else, with `check_tap_window=False` and when a read of this run has shown several displays by then, `focus_unknown` (see [A crawl on several displays](#a-crawl-on-several-displays)).
 
 No code of the caller runs between that comparison and the input. The device compares the pin and the time once more on the connection that sends the input.
@@ -140,7 +140,7 @@ What this guarantees is exactly that: the topmost window that takes touches at t
 
 The reasons named in this section are the answers of this check. A tap that another check refuses as well can be recorded with that check's reason (the keyboard's, for example; step 4 under [What the checks cover](#what-the-checks-cover-and-what-they-cannot) has the order), and a request that fails with an adb error is an error, not a refusal.
 
-The check adds at most one `dumpsys package` and one `dumpsys input` request to a tap; step 3 there says when they are left out.
+The check adds at most one `dumpsys package` and one `dumpsys input` request to a tap; [step 3](#what-the-checks-cover-and-what-they-cannot) says when they are left out.
 
 `Policy(check_tap_window=False)` turns the check off: then the tap goes out without that read, and a window of another app over the point gets it. `run-start.json` records the choice (`check_tap_window`).
 
@@ -173,10 +173,10 @@ A window that fails these tests refuses the tap (`covered_by_other`, with `detai
 **The app's uid** is read at the start with `Device.package_uid`, from the package's own stanza in the `Packages:` section of `dumpsys package` (`userId=` on API 24 to 33, `appId=` on API 34 to 36, both read). No uid is read:
 
 - when there is not exactly one such stanza (headed at the stanza indent), or the output ends inside it (`dumpsys` can stop part way);
-- when its number is 100000 or more (a uid of another user), or its lines claim two different numbers;
+- when it has no `userId=` or `appId=` line at the field indent, when such a line holds anything but one number, when two of them give different numbers, or when the number is 100000 or more (a uid of another user);
 - when a `sharedUser=` line is not of the form `SharedUserSetting{<hash> <name>/<the same number>}` at the stanza's field indent, or there are two such lines;
 - when the `Shared users:` section lists a shared user with the package's number while the stanza has no `sharedUser=` line;
-- when it has no `User 0: ... installed=true` line (the package is not installed for user 0).
+- when it does not have exactly one `User 0:` line at the field indent, or that line does not say `installed=true` (the package is not installed for user 0).
 
 The uid is read again right before each tap's window read. When the output gives no usable uid, or one that differs from the first reading, in the number or in whether it is shared (the app was installed again), the answer is `cover_unknown` with `target_uid`.
 
@@ -190,9 +190,10 @@ The uid is read again right before each tap's window read. When the output gives
 
 ### A rotated display
 
-On a rotated display every tap is refused (`cover_unknown`, `rotation`), so an app in landscape cannot be crawled yet. Two sources say that the display is rotated, and either one refuses:
+On a rotated display every tap is refused (`cover_unknown`, `rotation`), so an app in landscape cannot be crawled yet. Three sources can say that the display is rotated, and each one refuses:
 
 - the `rotation` attribute of the gate's own `uiautomator dump` (other than 0, read with no extra request);
+- the window list of `dumpsys input`: the transform that it prints for the display (API 33 to 36, where a missing one refuses too), or a transform or an orientation in a row of a window;
 - the orientation in the input reader's `Viewport` lines of display 0 in the same `dumpsys input`. They must all be of a known form, say 0 and have a logical frame equal to the physical frame (a display that is not scaled or moved). A display whose orientation cannot be read is treated as rotated: these lines were seen on emulators at API 24 to 36, and where they are missing every tap is refused.
 
 ### When the window cannot be told
@@ -201,17 +202,16 @@ Anything that cannot be told refuses the tap too: the end line's `reason` is `co
 
 | `details.unreadable` | When |
 | --- | --- |
-| `no_list` | no window list of display 0, or more than one that could be it |
-| `line_format` | the list cannot be read, see below |
-| `region_format` | a touchable region that is not one rectangle or empty, or is reversed |
-| `rotation` | the display is rotated or scaled, or its orientation cannot be read |
+| `no_list` | no window list of display 0, one without a window, or more than one that could be it |
+| `line_format` | a line of the list, or the list as a whole, cannot be read, see below |
+| `region_format` | a touchable region that is missing, is not one rectangle or empty, or is reversed |
+| `rotation` | one of the [three sources](#a-rotated-display) says that the display is rotated or scaled, or its orientation cannot be read |
 | `no_window` | no window takes a touch there |
 | `portal` | the window there forwards touches to another display (API 29 to 32) |
-| `target_uid` | the app's uid could not be read, at the start or right before the window, or it changed, or the focused window has another owner uid; the window is then not read |
-| `target_user` | the focused window belongs to another Android user than user 0; the window is then not read |
-| `focus_title` | for a scroll and the text part of a switch row: the two reads of the focused window do not give one title (the record then has `focus_unknown` or `focus_changed`, or another reason that comes before) |
+| `target_uid` | the app's uid could not be read, at the start or right before the window, or it changed, or the focused window has another owner uid; the window at the point is then not read |
+| `target_user` | a read of the focused window gives another Android user than user 0, or does not show that it is user 0 (its record and its owner uid disagree); the window at the point is then not read |
 
-`line_format` stands for:
+`line_format` stands for these, among others (`details.rule` has the exact one):
 
 - a line in the list of no known form, a field twice in a line, or a field whose value is followed by more text before the next field;
 - a flag name that is not known in a row of display 0 (rows of another display's list may name unknown `inputConfig=` flags; see the limits under [What the checks cover](#what-the-checks-cover-and-what-they-cannot));
