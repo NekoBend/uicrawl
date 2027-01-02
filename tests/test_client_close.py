@@ -3,15 +3,23 @@ report of a failed test (see conftest.py at the top)."""
 
 from __future__ import annotations
 
+import errno
 import socket
 import struct
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from adbwire import adb
 from adbwire.adb import AdbClient, ServerAddress
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
 SERIAL = "emulator-5554"
+# The number of a refused connection and its name, which differs on Windows.
+REFUSED = f"{errno.ECONNREFUSED} {errno.errorcode[errno.ECONNREFUSED]}"
 
 
 def linger(sock: socket.socket) -> tuple[bool, int]:
@@ -44,38 +52,60 @@ def test_a_stream_closes_the_usual_way_and_its_last_bytes_arrive(fake_adb) -> No
     assert got == [b"last", None]  # every byte, then the end of the input
 
 
-@pytest.mark.parametrize("outcome", ["failed", "passed"])
-def test_a_failed_connection_is_in_the_report_of_a_failed_test(
-    request, fake_adb, outcome
-) -> None:
+def shared_parts(config: pytest.Config) -> ModuleType:
+    """The conftest.py at the top, as pytest loaded it."""
     top = Path(__file__).resolve().parent.parent / "conftest.py"
-    [shared] = [
+    [found] = [
         plugin
-        for plugin in request.config.pluginmanager.get_plugins()
+        for plugin in config.pluginmanager.get_plugins()
         if getattr(plugin, "__file__", None) == str(top)
     ]
-    port = fake_adb.port
-    client = AdbClient(ServerAddress("127.0.0.1", port))
+    return found
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_a_failed_connection_is_in_the_report_of_a_failed_test(
+    request, fake_adb, monkeypatch, fails
+) -> None:
+    shared = shared_parts(request.config)
+    client = AdbClient(ServerAddress("127.0.0.1", fake_adb.port))
     client._open().close()
-    fake_adb.stop()
-    with pytest.raises(ConnectionRefusedError) as caught:
-        client._open()
-    failed = request.node.stash[shared.FAILED_CONNECTS]
-    assert failed == [shared.describe(caught.value)]
-    failed *= shared.SHOWN + 2
-    report = pytest.TestReport("id", ("", 0, ""), {}, outcome, None, "call")
-    hook = shared.pytest_runtest_makereport(request.node)
-    next(hook)
-    with pytest.raises(StopIteration) as done:
-        hook.send(report)
-    assert done.value.value is report
-    if outcome == "passed":
-        assert report.sections == []
+
+    def refused(*_args: object) -> None:
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "no SECRET \udcff")
+
+    monkeypatch.setattr(adb, "_connect_sliced", refused)
+    for _ in range(shared.SHOWN + 2):
+        with pytest.raises(ConnectionRefusedError):
+            client._open()
+    call = pytest.CallInfo.from_call(lambda: 1 / (0 if fails else 1), "call")
+    # Through pytest, as for the report of every test.
+    report = request.node.ihook.pytest_runtest_makereport(item=request.node, call=call)
+    assert report.failed is fails
+    sections = dict(report.sections)
+    if not fails:
+        assert shared.TITLE not in sections
         return
-    [(title, text)] = report.sections
-    *lines, last = text.splitlines()
-    assert title == "failed connections to an adb server"
-    assert lines == failed[: shared.SHOWN]
-    assert f"ConnectionRefusedError, errno {caught.value.errno}: " in lines[0]
-    assert last == "and 2 more"
-    assert str(port) not in text
+    line = f"ConnectionRefusedError: {REFUSED}"
+    assert sections[shared.TITLE].splitlines() == [line] * shared.SHOWN + ["and 2 more"]
+
+
+@pytest.mark.parametrize(
+    ("error", "text"),
+    [
+        (TimeoutError("timed out"), "TimeoutError: the client's time limit"),
+        (OSError(errno.ENODEV, "no SECRET"), f"OSError: {errno.ENODEV} ENODEV"),
+        (OSError(99999, "no SECRET"), "OSError: 99999 ?"),
+        (OSError("no SECRET"), "OSError: ?"),
+    ],
+)
+def test_a_failed_connection_is_told_by_kind_and_number(request, error, text) -> None:
+    assert shared_parts(request.config).describe(error) == text
+
+
+def test_the_windows_number_is_told_too(request, monkeypatch) -> None:
+    error = ConnectionRefusedError(errno.ECONNREFUSED, "no SECRET")
+    monkeypatch.setattr(error, "winerror", 99999, raising=False)
+    assert shared_parts(request.config).describe(error) == (
+        f"ConnectionRefusedError: {REFUSED}, 99999 ?"
+    )

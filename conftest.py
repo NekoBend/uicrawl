@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import socket
 import struct
@@ -24,6 +25,7 @@ ORDERLY = struct.pack(LINGER, 0, 0)
 # the command that failed then does not give the reason.
 FAILED_CONNECTS = pytest.StashKey[list[str]]()
 SHOWN = 20
+TITLE = "failed connections to an adb server"
 
 
 def set_linger(sock: socket.socket, value: bytes) -> None:
@@ -36,8 +38,16 @@ def set_linger(sock: socket.socket, value: bytes) -> None:
 
 
 def describe(error: OSError) -> str:
-    """The kind, the number and the system's text, without an address."""
-    return f"{type(error).__name__}, errno {error.errno}: {error.strerror or 'no text'}"
+    """The kind of `error`, and its numbers with their names.
+
+    Not its text, which can hold an address: the logs of CI are public.
+    """
+    numbers = dict.fromkeys((error.errno, getattr(error, "winerror", None)))
+    named = [f"{n} {errno.errorcode.get(n, '?')}" for n in numbers if n is not None]
+    if not named:
+        # The client's own limit gives a TimeoutError without a number.
+        named = ["the client's time limit" if isinstance(error, TimeoutError) else "?"]
+    return ": ".join([type(error).__name__, ", ".join(named)])
 
 
 @pytest.hookimpl(wrapper=True)
@@ -49,9 +59,7 @@ def pytest_runtest_makereport(
     lines = item.stash.get(FAILED_CONNECTS, [])
     if report.failed and lines:
         more = [f"and {len(lines) - SHOWN} more"] if len(lines) > SHOWN else []
-        report.sections.append(
-            ("failed connections to an adb server", "\n".join(lines[:SHOWN] + more))
-        )
+        report.sections.append((TITLE, "\n".join(lines[:SHOWN] + more)))
     return report
 
 
