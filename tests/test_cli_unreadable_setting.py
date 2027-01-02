@@ -4,6 +4,7 @@ line, what is sent, the notes and the JSON fields of a pressing run."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,6 +30,12 @@ STOP_HINT = (
     f" screen (app in front at the last read: {SHOP}, last screen read: none);"
     ' [rules] on_unreadable_screen = "relaunch" restarts the app once instead,'
     " then ends the run"
+)
+
+FOLDER_HINT = (
+    "note: the folder for the dump could not be made on the device (its storage"
+    " may be full), so the screen could not be read (app in front at the last read:"
+    f" {SHOP}, last screen read: none)"
 )
 
 
@@ -245,6 +252,62 @@ def test_the_hint_after_malformed_xml_has_its_own_wording(unreadable):
     )
     assert "foreground" not in hint.split(")", 1)[1]
     assert "proven again" not in hint
+
+
+@pytest.mark.parametrize("more", [[], ["--no-record-text"]])
+def test_a_run_whose_dump_folder_cannot_be_made_says_so(
+    fake_adb, android, capsys, here, more
+):
+    said = b"mkdir: '/data/local/tmp/MARKER': No space left on device\n"
+    android.override(re.compile(r"^mkdir "), lambda _command: said)
+    write_file(here, None)
+    code, text, err = run(capsys, fake_adb, here, *more)
+    assert code == 0
+    assert "stopped: dump_failed_repeatedly" in text
+    assert [x for x in text.splitlines() if x.startswith("note: ")] == [FOLDER_HINT]
+    assert "MARKER" not in text + err
+    files = [p for p in (here / "run").rglob("*") if p.is_file()]
+    assert files
+    assert [p for p in files if b"MARKER" in p.read_bytes()] == []
+
+
+@pytest.mark.parametrize("unreadable", ["stop", "relaunch"])
+def test_a_streak_of_two_kinds_gives_both_notes(unreadable):
+    def hints(*kinds):
+        result = CrawlResult(
+            Path("run"),
+            "dump_failed_repeatedly",
+            1,
+            2,
+            last_foreground=SHOP,
+            last_screen_id="s-1",
+            failed_dumps=kinds,
+        )
+        found = _press_hints(result, package=SHOP, back=False, unreadable=unreadable)
+        return [hint for hint in found if "app in front at the last read" in hint]
+
+    [folder] = hints("folder")
+    assert folder == (
+        "the folder for the dump could not be made on the device (its storage may"
+        " be full), so the screen could not be read (app in front at the last"
+        f" read: {SHOP}, last screen read: s-1)"
+    )
+    for other in ("ids", "malformed", "missing", "timeout"):
+        assert hints("folder", other) == [folder, *hints(other)]
+
+
+def test_the_result_names_a_dump_folder_that_cannot_be_made(fake_adb, android, here):
+    from uicrawl import Device, Policy, crawl_run
+    from uicrawl.crawl import Limits
+
+    said = b"mkdir: '/data/local/tmp/x': No space left on device\n"
+    android.override(re.compile(r"^mkdir "), lambda _command: said)
+    device = Device(adb_server=fake_adb.address, pin=True)
+    result = crawl_run(
+        device, SHOP, here / "python", policy=Policy(), limits=Limits(), settle=0
+    )
+    assert result.stop_reason == "dump_failed_repeatedly"
+    assert result.failed_dumps == ("folder",)
 
 
 @pytest.mark.parametrize("value", [None, "relaunch"])
