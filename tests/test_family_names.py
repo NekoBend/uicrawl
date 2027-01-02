@@ -25,6 +25,7 @@ from types import ModuleType
 
 import pytest
 
+from adbwire.state import _DeviceState
 from uicrawl.device import Device
 
 PACKAGE = Path(__file__).resolve().parent.parent / "src" / "uicrawl"
@@ -206,11 +207,12 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
         kept = [n for n in tree.body if getattr(n, "name", None) != without]
         assert len(kept) == len(tree.body) - 1, f"no function {without}"
         tree.body = kept
+    added = {id(n.target) for n in ast.walk(tree) if isinstance(n, ast.AugAssign)}
     return {
         node.attr
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute)
-        and isinstance(node.ctx, ast.Load)
+        and (isinstance(node.ctx, ast.Load) or id(node) in added)
         and (
             (isinstance(node.value, ast.Name) and node.value.id == "device")
             or (isinstance(node.value, ast.Attribute) and node.value.attr == "device")
@@ -259,8 +261,10 @@ def test_each_device_attribute_is_defined_by_its_tool(tool: str) -> None:
 
 def test_the_attributes_set_on_a_new_device_are_there(fake_adb) -> None:
     fake_adb.add_device("emulator-5554")
-    device = Device(adb_server=fake_adb.address)
-    assert vars(device).keys() >= SET_WHEN_MADE
+    # adbwire's own device has them, so they are adbwire's, and so has uicrawl's.
+    for made in (_DeviceState, Device):
+        device = made(adb_server=fake_adb.address)
+        assert vars(device).keys() >= SET_WHEN_MADE, made
 
 
 def test_the_readers_find_each_form() -> None:
@@ -272,6 +276,7 @@ def test_the_readers_find_each_form() -> None:
         "    self.device.pin_epoch\n"
         "    other.key\n"
         "    device.mark = 1\n"
+        "    device.count += 1\n"
         "from .device import Own\n"
         "from json import dumps\n"
     )
@@ -279,7 +284,7 @@ def test_the_readers_find_each_form() -> None:
         "uiprobe.model": {"Screen"},
         "adbwire.pin": {"A", "B"},
     }
-    assert device_attributes(source) == {"tap", "pin_epoch"}
+    assert device_attributes(source) == {"tap", "pin_epoch", "count"}
     assert device_attributes(source, without="f") == set()
 
 

@@ -54,7 +54,7 @@ The line `nothing was pressed` says `(the default)` instead of `(--dry-run)` whe
 
 | Option | Meaning |
 | --- | --- |
-| `--dry-run` | Force the preview (the default): judge the screen showing now; press nothing. Wins over `press = true` in the file. Cannot be combined with `--press`. |
+| `--dry-run` | Force the preview (the default): judge the screen showing now; press nothing. Wins over `press = true` in the file. Cannot be combined with `--press` or another option that only a pressing run takes (the table under [Pressing crawl](#pressing-crawl---press)). |
 | `--press` | Crawl for real (see [Pressing crawl](#pressing-crawl---press)). Needs `--out DIR`, or `runs_dir` in the settings file. Cannot be combined with `--dry-run`. `press = true` in the settings file does the same without it. |
 | `--deny WORD` | Also never press an element that holds `WORD`, for this run only (an English word counts where it begins a word, see below). May be given many times. |
 | `--config PATH` | The settings file to use (default `./uiprobe.toml`). It must exist. |
