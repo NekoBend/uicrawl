@@ -176,7 +176,7 @@ A window that fails these tests refuses the tap (`covered_by_other`, with `detai
 - when it has no `userId=` or `appId=` line at the field indent, when such a line holds anything but one number, when two of them give different numbers, or when the number is 100000 or more (a uid of another user);
 - when a `sharedUser=` line is not of the form `SharedUserSetting{<hash> <name>/<the same number>}` at the stanza's field indent, or there are two such lines;
 - when the `Shared users:` section lists a shared user with the package's number while the stanza has no `sharedUser=` line;
-- when it does not have exactly one `User 0:` line at the field indent, or that line does not say `installed=true` (the package is not installed for user 0).
+- when it does not have exactly one `User 0:` line at the field indent, or that line does not say `installed=true`: then the output does not show that the package is installed for user 0.
 
 The uid is read again right before each tap's window read. When the output gives no usable uid, or one that differs from the first reading, in the number or in whether it is shared (the app was installed again), the answer is `cover_unknown` with `target_uid`.
 
@@ -193,7 +193,7 @@ The uid is read again right before each tap's window read. When the output gives
 On a rotated display every tap is refused (`cover_unknown`, `rotation`), so an app in landscape cannot be crawled yet. Three sources can say that the display is rotated, and each one refuses:
 
 - the `rotation` attribute of the gate's own `uiautomator dump` (other than 0, read with no extra request);
-- the window list of `dumpsys input`: the transform that it prints for the display (API 33 to 36, where a missing one refuses too), or a transform or an orientation in a row of a window;
+- display 0's part of the window list of `dumpsys input`: a transform that it prints for the display, or a transform or an orientation in a row of a window. In the form of API 33 to 36 the display's `logicalSize=` and its transform must both be there; one that is missing refuses too. What the list says of another display does not count here, except a number that is too long (see [below](#when-the-window-cannot-be-told));
 - the orientation in the input reader's `Viewport` lines of display 0 in the same `dumpsys input`. They must all be of a known form, say 0 and have a logical frame equal to the physical frame (a display that is not scaled or moved). A display whose orientation cannot be read is treated as rotated: these lines were seen on emulators at API 24 to 36, and where they are missing every tap is refused.
 
 ### When the window cannot be told
@@ -202,7 +202,7 @@ Anything that cannot be told refuses the tap too: the end line's `reason` is `co
 
 | `details.unreadable` | When |
 | --- | --- |
-| `no_list` | no window list of display 0, one without a window, or more than one that could be it |
+| `no_list` | no window list of display 0, one without a window, more than one that could be it, or sections that contradict each other, such as two of the same display |
 | `line_format` | a line of the list, or the list as a whole, cannot be read, see below |
 | `region_format` | a touchable region that is missing, is not one rectangle or empty, or is reversed |
 | `rotation` | one of the [three sources](#a-rotated-display) says that the display is rotated or scaled, or its orientation cannot be read |
@@ -211,7 +211,7 @@ Anything that cannot be told refuses the tap too: the end line's `reason` is `co
 | `target_uid` | the app's uid could not be read, at the start or right before the window, or it changed, or the focused window has another owner uid; the window at the point is then not read |
 | `target_user` | a read of the focused window gives another Android user than user 0, or does not show that it is user 0 (its record and its owner uid disagree); the window at the point is then not read |
 
-`line_format` stands for these, among others (`details.rule` has the exact one):
+`line_format` stands for these, among others (`details.rule` has the exact one, unless an override of `window_at` returned the bare reason):
 
 - a line in the list of no known form, a field twice in a line, or a field whose value is followed by more text before the next field;
 - a flag name that is not known in a row of display 0 (rows of another display's list may name unknown `inputConfig=` flags; see the limits under [What the checks cover](#what-the-checks-cover-and-what-they-cannot));
