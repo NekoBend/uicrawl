@@ -10,12 +10,13 @@ device and the guards of another version.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
 import tomllib
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 # A commit, or the tag of a version: uv.lock says which commit a tag named.
@@ -108,15 +109,21 @@ def test_the_installed_packages_are_the_locked_commits() -> None:
     require. One that is only on the import path is not installed: it has no commit.
     """
     wrong = {}
+    absent = []
     for name, package in locked().items():
         if "git" not in package["source"]:
             continue
         commit = package["source"]["git"].partition("#")[2]
-        with contextlib.suppress(PackageNotFoundError):
+        try:
             found = installed_commit(name)
-            if found != commit:
-                wrong[name] = {"locked": commit, "installed": found}
+        except PackageNotFoundError:
+            absent.append(name)
+            continue
+        if found != commit:
+            wrong[name] = {"locked": commit, "installed": found}
     assert not wrong
+    if absent:
+        pytest.skip(f"the others are right; not installed: {', '.join(absent)}")
 
 
 def test_every_copy_is_from_a_required_commit() -> None:

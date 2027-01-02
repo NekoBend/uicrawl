@@ -427,18 +427,19 @@ def test_a_popup_with_the_focused_windows_title_is_told_apart_by_its_uid_only(
     assert own_hash().count("7f3a7f3") == 1
     out = tmp_path / "run"
     run(device, clock, out, limits=ALL)
-    sent = {r["action_id"] for r in scrolls(out)}
-    assert sent
-    refused = [r for r in not_sent(out) if r["action_id"] in sent]
+    asked = scrolls(out)
+    ids = {r["action_id"] for r in asked}
+    assert ids
+    refused = [r for r in not_sent(out) if r["action_id"] in ids]
     if goes:
         # every wheel went to a point inside the popup
         points = [i.point for i in android.inputs if i.kind == "wheel"]
-        assert points == [tuple(r["action"]["point"]) for r in scrolls(out)]
+        assert points == [tuple(r["action"]["point"]) for r in asked]
         assert set(points) == {POINT}
         assert not refused
         return
-    assert wheels(android) == []
-    assert {r["action_id"] for r in refused} == sent
+    assert_input_kinds(android, {"tap", "key"})  # no wheel, and nothing in its place
+    assert {r["action_id"] for r in refused} == ids
     for record in refused:
         assert record["reason"] == "covered_by_other"
         assert record["details"] == {
