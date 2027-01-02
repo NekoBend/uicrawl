@@ -1949,6 +1949,14 @@ def _first_by_print(
     return found
 
 
+def _sorted_texts(value: object) -> list[str] | None:
+    """The strings of a list, sorted; None for anything else."""
+    if not isinstance(value, list):
+        return None
+    texts = [v for v in value if isinstance(v, str)]
+    return sorted(texts) if len(texts) == len(value) else None
+
+
 class _Twins:
     """Tells which skip lines are about a pressed row's twin: another element of
     the same fingerprint, on the same read of the screen.
@@ -1957,9 +1965,9 @@ class _Twins:
     element. So a line is about a twin only when the element it recorded (its id,
     class, resource id, bounds, texts and fingerprint) is found in a read that also
     holds the row, as another element, and is the row's own in no read; reads where
-    it has the recorded flags come first. Any other line counts for the row. Where a
-    text was not recorded, elements that differ can look the same, so nothing is
-    told apart there."""
+    it has the recorded flags and parent come first. Any other line counts for the
+    row. Where a text was not recorded, elements that differ can look the same, so
+    nothing is told apart there."""
 
     def __init__(
         self,
@@ -2013,8 +2021,7 @@ class _Twins:
         print_: str,
     ) -> bool:
         ident = recorded.get("id")
-        flags = recorded.get("flags")
-        found: list[tuple[bool, bool]] = []  # the same flags too, and the row's own
+        found: list[tuple[bool, bool]] = []  # the same flags and parent, and its own
         for key, by_id in self._reads.get(sid, ()):
             element = by_id.get(ident) if isinstance(ident, str) else None
             if (
@@ -2026,9 +2033,11 @@ class _Twins:
             own = element.id in places[key]
             known = self._print_of(key, element)
             if known == print_ or (known is None and own):
-                same = isinstance(flags, list) and set(flags) == set(element.flags)
+                same = recorded.get("parent") == element.parent and sorted(
+                    element.flags
+                ) == _sorted_texts(recorded.get("flags"))
                 found.append((same, own))
-        # the reads where the element had the recorded flags count before others
+        # reads where the flags and the parent are the recorded ones come first
         best = [own for same, own in found if same] or [own for _, own in found]
         return bool(best) and not any(best)
 

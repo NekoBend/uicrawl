@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from uicrawl import crawl_tree
+from uicrawl.crawl import fingerprint_of
 from uicrawl.crawl_tree import GATE_WARNING, read_tree
 from uiprobe.model import Bounds
 
@@ -1385,6 +1386,55 @@ def test_the_recorded_flags_tell_a_twin_at_the_same_place(tmp_path):
     node = read_tree(folder.path).screens[before.screen_id]
     same = [(r.pressed, r.reasons) for r in node.rows if r.name == "Same"]
     assert same == [(True, ()), (False, ("disabled",))]
+
+
+@pytest.mark.parametrize("flags", [None, ["clickable"], [{}], "clickable"])
+def test_the_recorded_parent_tells_a_twin_at_the_same_place(tmp_path, flags):
+    # The first "Go" is e7 in the box e5 before the scroll. After it the second one
+    # is e7, in the box e6: only the parent in the line tells the two apart.
+    def go(number, box):
+        place = Bounds(0, number * 10, 100, number * 10 + 10)
+        return el(number, box, cls="Button", text="Go", flags=CLICK, bounds=place)
+
+    def box(number):
+        return el(number, 2, cls="LinearLayout")
+
+    top = listing([]).elements
+    before = make_screen(
+        ".List",
+        [
+            *top,
+            el(3, 2, text="A"),
+            el(4, 2, text="B"),
+            box(5),
+            el(6, 5, text="C"),
+            go(7, 5),
+            box(8),
+            go(9, 8),
+        ],
+    )
+    after = make_screen(
+        ".List", [*top, el(3, 2, text="B"), box(4), go(5, 4), box(6), go(7, 6)]
+    )
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 7, LEAF.screen_id)
+    scroll(folder, before, after, to=before)
+    line = after.elements[6].to_dict()
+    assert (line["id"], line["parent"]) == ("e7", "e6")
+    if flags is not None:
+        line["flags"] = flags
+    folder.writer.write_skip(
+        before.screen_id, fingerprint_of(after, after.elements[6]), ["covered"], line
+    )
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    told = flags in (None, ["clickable"])
+    assert row.reasons == (() if told else ("covered",))
 
 
 def test_a_row_with_an_empty_password_field_keeps_its_own_reason(tmp_path):
