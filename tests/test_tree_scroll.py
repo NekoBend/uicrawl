@@ -46,11 +46,6 @@ def listing(texts, *, activity=".List"):
     return make_screen(activity, elements)
 
 
-def listing_of(rows):
-    """The list of `listing` with `rows` (elements from e3 on) in it."""
-    return make_screen(".List", [*listing([]).elements, *rows])
-
-
 LEAF = make_screen(".Leaf", [el(1, cls="FrameLayout"), el(2, 1, text="Leaf")])
 
 
@@ -1363,6 +1358,70 @@ def test_an_id_that_the_twin_took_over_does_not_carry_its_reason(tmp_path):
     assert before.screen_id == after.screen_id
     found = twin_reasons(tmp_path, before, after, 3, 5)
     assert found == [(True, ()), (False, ("disabled",))]
+
+
+def test_the_recorded_flags_tell_a_twin_at_the_same_place(tmp_path):
+    # e5 is the first "Same" before the scroll and the second, disabled one after
+    # it, at the same bounds; the first was pressed before the scroll.
+    before = listing(["A", "Same", "Same"])
+    after = listing(["Same", "Same", "B"])
+    after = replace(
+        after,
+        elements=tuple(
+            replace(e, flags=("clickable", "disabled")) if e.id == "e5" else e
+            for e in after.elements
+        ),
+    )
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 5, LEAF.screen_id)
+    scroll(folder, before, after)
+    folder.skip(after, 5, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    same = [(r.pressed, r.reasons) for r in node.rows if r.name == "Same"]
+    assert same == [(True, ()), (False, ("disabled",))]
+
+
+def test_a_row_with_an_empty_password_field_keeps_its_own_reason(tmp_path):
+    # The row is e5 before the scroll and e3 after it. There e5 is a row that
+    # looks the same, but its field is no password field.
+    def rows(names, passwords):
+        screen = listing(names)
+        return replace(
+            screen,
+            elements=tuple(
+                replace(
+                    e,
+                    flags=("password",) if e.id in passwords else (),
+                    text="",
+                    content_desc="Same",
+                )
+                if e.text == "Same"
+                else e
+                for e in screen.elements
+            ),
+        )
+
+    before = rows(["A", "Same", "B"], {"e6"})
+    after = rows(["Same", "Same", "B"], {"e4"})
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.skip(before, 5, "password_field")
+    number = scroll(folder, before, after)
+    tap_after(folder, after, 3, LEAF.screen_id, number)
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ("password_field",)
 
 
 def test_a_row_that_took_the_place_of_another_keeps_its_own_reason(tmp_path):

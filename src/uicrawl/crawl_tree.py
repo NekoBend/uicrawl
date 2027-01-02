@@ -1956,9 +1956,10 @@ class _Twins:
     A line names its element by id, and a later read can give that id to another
     element. So a line is about a twin only when the element it recorded (its id,
     class, resource id, bounds, texts and fingerprint) is found in a read that also
-    holds the row, as another element, and is the row's own in no read. Any other
-    line counts for the row. Where a text was not recorded, elements that differ can
-    look the same, so nothing is told apart there."""
+    holds the row, as another element, and is the row's own in no read; reads where
+    it has the recorded flags come first. Any other line counts for the row. Where a
+    text was not recorded, elements that differ can look the same, so nothing is
+    told apart there."""
 
     def __init__(
         self,
@@ -2011,30 +2012,36 @@ class _Twins:
         places: dict[int | None, set[str]],
         print_: str,
     ) -> bool:
-        twin = False
         ident = recorded.get("id")
+        flags = recorded.get("flags")
+        found: list[tuple[bool, bool]] = []  # the same flags too, and the row's own
         for key, by_id in self._reads.get(sid, ()):
             element = by_id.get(ident) if isinstance(ident, str) else None
             if (
                 element is None
                 or key not in places
                 or not _same_element(recorded, element, texts=True)
-                or self._print_of(key, element) != print_
             ):
                 continue
-            if element.id in places[key]:
-                return False
-            twin = True
-        return twin
+            own = element.id in places[key]
+            known = self._print_of(key, element)
+            if known == print_ or (known is None and own):
+                same = isinstance(flags, list) and set(flags) == set(element.flags)
+                found.append((same, own))
+        # the reads where the element had the recorded flags count before others
+        best = [own for same, own in found if same] or [own for _, own in found]
+        return bool(best) and not any(best)
 
     def _print_of(self, key: int | None, element: Element) -> str | None:
-        """The element's fingerprint in a read, computed once; None when a password
-        field, whose text is not recorded, is part of it."""
+        """The element's fingerprint in a read, computed once; None when the text
+        of a password field that is part of it was left out of the records."""
         place = (key, element.id)
         if place not in self._known:
             prints = self._prints[key]
             parts = (element, *prints.descendants(element))
-            hidden = any("password" in e.flags for e in parts)
+            hidden = any(
+                "password" in e.flags and e.text == _PASSWORD_NAME for e in parts
+            )
             self._known[place] = None if hidden else prints.of(element)
         return self._known[place]
 
