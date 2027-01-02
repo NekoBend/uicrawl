@@ -12,13 +12,18 @@ import pytest
 from adbwire.adb import AdbClient
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator, Iterator
 
 # `struct linger` holds two shorts on Windows and two ints elsewhere: on or off, and
 # the seconds to wait. On with 0 seconds closes with a reset.
 LINGER = "hh" if os.name == "nt" else "ii"
 RESET = struct.pack(LINGER, 1, 0)
 ORDERLY = struct.pack(LINGER, 0, 0)
+
+# The connections to an adb server that failed in the running test. The message of
+# the command that failed then does not give the reason.
+FAILED_CONNECTS = pytest.StashKey[list[str]]()
+SHOWN = 20
 
 
 def set_linger(sock: socket.socket, value: bytes) -> None:
@@ -30,8 +35,28 @@ def set_linger(sock: socket.socket, value: bytes) -> None:
         pytest.fail(f"SO_LINGER cannot be set: {exc}")
 
 
+def describe(error: OSError) -> str:
+    """The kind, the number and the system's text, without an address."""
+    return f"{type(error).__name__}, errno {error.errno}: {error.strerror or 'no text'}"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    """Show the failed connections in the report of a test that failed."""
+    report = yield
+    lines = item.stash.get(FAILED_CONNECTS, [])
+    if report.failed and lines:
+        more = [f"and {len(lines) - SHOWN} more"] if len(lines) > SHOWN else []
+        report.sections.append(
+            ("failed connections to an adb server", "\n".join(lines[:SHOWN] + more))
+        )
+    return report
+
+
 @pytest.fixture(autouse=True)
-def _no_waiting_sockets() -> Iterator[None]:
+def _no_waiting_sockets(request: pytest.FixtureRequest) -> Iterator[None]:
     """Close the client's requests with a reset, so that none stays in TIME_WAIT.
 
     The suite opens more than 300,000 connections in minutes. Closed the usual way
@@ -41,9 +66,14 @@ def _no_waiting_sockets() -> Iterator[None]:
     exec stream, a file) closes the usual way: a reset could drop its last bytes.
     """
     open_request, open_service = AdbClient._open, AdbClient._open_service
+    failed = request.node.stash.setdefault(FAILED_CONNECTS, [])
 
-    def request(client: AdbClient, timeout: float | None = None) -> socket.socket:
-        sock = open_request(client, timeout)
+    def connect(client: AdbClient, timeout: float | None = None) -> socket.socket:
+        try:
+            sock = open_request(client, timeout)
+        except OSError as error:
+            failed.append(describe(error))
+            raise
         set_linger(sock, RESET)
         return sock
 
@@ -59,6 +89,6 @@ def _no_waiting_sockets() -> Iterator[None]:
         return sock
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(AdbClient, "_open", request)
+        patch.setattr(AdbClient, "_open", connect)
         patch.setattr(AdbClient, "_open_service", service)
         yield

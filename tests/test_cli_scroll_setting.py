@@ -95,8 +95,8 @@ def test_the_default_run_reads_no_usage_and_sends_no_wheel(
     fake_adb, android, capsys, here
 ):
     write_file(here, scroll=False)
-    code, text, _err = run(capsys, fake_adb, here)
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here)
+    assert code == 0, text + err
     assert usage_reads(fake_adb) == []
     assert wheels(android) == []
     assert [i for i in android.inputs if i.kind == "tap"]
@@ -109,8 +109,8 @@ def test_the_file_key_alone_turns_the_wheel_after_one_usage_read(
     fake_adb, android, capsys, here
 ):
     write_file(here, scroll=True)
-    code, text, _err = run(capsys, fake_adb, here)
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here)
+    assert code == 0, text + err
     assert len(usage_reads(fake_adb)) == 1
     assert wheels(android)
     assert plan_line(text) == f"yes (settings file), {LIMITS}{TAIL}"
@@ -121,8 +121,8 @@ def test_the_file_key_alone_turns_the_wheel_after_one_usage_read(
 
 def test_the_option_turns_it_on_over_a_false_file(fake_adb, android, capsys, here):
     write_file(here, scroll=False)
-    code, text, _err = run(capsys, fake_adb, here, "--scroll")
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--scroll")
+    assert code == 0, text + err
     assert len(usage_reads(fake_adb)) == 1
     assert wheels(android)
     assert plan_line(text) == f"yes (--scroll), {LIMITS}{TAIL}"
@@ -130,8 +130,8 @@ def test_the_option_turns_it_on_over_a_false_file(fake_adb, android, capsys, her
 
 def test_the_option_over_a_true_file_names_the_option(fake_adb, android, capsys, here):
     write_file(here, scroll=True)
-    code, text, _err = run(capsys, fake_adb, here, "--scroll")
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--scroll")
+    assert code == 0, text + err
     assert len(usage_reads(fake_adb)) == 1
     assert wheels(android)
     assert plan_line(text) == f"yes (--scroll), {LIMITS}{TAIL}"
@@ -139,8 +139,8 @@ def test_the_option_over_a_true_file_names_the_option(fake_adb, android, capsys,
 
 def test_the_no_option_turns_it_off_over_a_true_file(fake_adb, android, capsys, here):
     write_file(here, scroll=True)
-    code, text, _err = run(capsys, fake_adb, here, "--no-scroll")
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--no-scroll")
+    assert code == 0, text + err
     assert usage_reads(fake_adb) == []
     assert wheels(android) == []
     assert plan_line(text) == "no"
@@ -151,8 +151,8 @@ def test_the_no_option_with_a_false_file_sends_nothing_either(
     fake_adb, android, capsys, here
 ):
     write_file(here, scroll=False)
-    code, text, _err = run(capsys, fake_adb, here, "--no-scroll")
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--no-scroll")
+    assert code == 0, text + err
     assert usage_reads(fake_adb) == []
     assert wheels(android) == []
     assert plan_line(text) == "no"
@@ -163,8 +163,8 @@ def test_the_plan_line_says_when_the_device_does_not_list_the_wheel(
 ):
     android.input_usage = FakeAndroid.USAGE_OLD
     write_file(here, scroll=True)
-    code, text, _err = run(capsys, fake_adb, here)
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here)
+    assert code == 0, text + err
     assert plan_line(text) == "no (this device's input does not list the wheel scroll)"
     assert wheels(android) == []
 
@@ -188,8 +188,8 @@ def test_the_json_plan_names_the_source(
 ):
     del android
     write_file(here, scroll=file_scroll)
-    code, text, _err = run(capsys, fake_adb, here, "--actions", "2", "--json", *argv)
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--actions", "2", "--json", *argv)
+    assert code == 0, text + err
     result = json.loads(text)
     assert result["scroll_lists"] is value
     assert result["scroll_lists_source"] == source
@@ -207,10 +207,10 @@ def test_the_plan_says_when_the_device_does_not_list_the_wheel(
 ):
     android.input_usage = FakeAndroid.USAGE_OLD
     write_file(here, scroll=False)
-    code, text, _err = run(
+    code, text, err = run(
         capsys, fake_adb, here, "--actions", "2", "--json", "--scroll"
     )
-    assert code == 0
+    assert code == 0, text + err
     result = json.loads(text)
     assert result["scroll_lists"] is False  # asked, but not possible here
     assert result["scroll_lists_source"] == "option"
@@ -236,8 +236,8 @@ def test_the_run_uses_the_usage_read_the_plan_shows(
         return answers.pop(0)
 
     monkeypatch.setattr(Device, "_wheel_supported", supported)
-    code, text, _err = run(capsys, fake_adb, here, "--actions", "40", "--json")
-    assert code == 0
+    code, text, err = run(capsys, fake_adb, here, "--actions", "40", "--json")
+    assert code == 0, text + err
     assert asked == [1]
     assert json.loads(text)["scroll_input"] is True
     assert run_start(here)["scroll_input"] is True
@@ -256,10 +256,10 @@ def test_both_options_are_refused_before_anything_happens(
 ):
     write_file(here, scroll=False)
     both = ["--scroll", "--no-scroll"]
-    code, _text, err = crawl(
+    code, text, err = crawl(
         capsys, fake_adb, *press, *both[:: 1 - 2 * order], "--out", str(here / "run")
     )
-    assert code == 2
+    assert code == 2, text + err
     assert err == f"uicrawl: error: {BOTH}\n"
     assert fake_adb.requests == []
     assert android.inputs == []
@@ -269,11 +269,11 @@ def test_both_options_are_refused_before_anything_happens(
 @pytest.mark.parametrize("option", ["--scroll", "--no-scroll"])
 def test_both_options_are_press_only(fake_adb, android, capsys, here, option):
     write_file(here, scroll=False)
-    code, _text, err = crawl(capsys, fake_adb, option)
-    assert code == 2
+    code, text, err = crawl(capsys, fake_adb, option)
+    assert code == 2, text + err
     assert f"{option} is used only when the crawl presses" in err
-    code, _text, err = crawl(capsys, fake_adb, "--dry-run", option)
-    assert code == 2
+    code, text, err = crawl(capsys, fake_adb, "--dry-run", option)
+    assert code == 2, text + err
     assert err.endswith(
         f"{option} is used only when the crawl presses, and --dry-run never presses\n"
     )
