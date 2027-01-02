@@ -34,7 +34,7 @@ STOP_HINT = (
 
 FOLDER_HINT = (
     "note: the folder for the dump could not be made on the device (its storage"
-    " may be full), so no screen could be read (app in front at the last read:"
+    " may be full), so the screen could not be read (app in front at the last read:"
     f" {SHOP}, last screen read: none)"
 )
 
@@ -266,6 +266,30 @@ def test_a_run_whose_dump_folder_cannot_be_made_says_so(
     assert "stopped: dump_failed_repeatedly" in text
     assert [x for x in text.splitlines() if x.startswith("note: ")] == [FOLDER_HINT]
     assert "MARKER" not in text + err
+    files = [p for p in (here / "run").rglob("*") if p.is_file()]
+    assert files
+    assert [p for p in files if b"MARKER" in p.read_bytes()] == []
+
+
+@pytest.mark.parametrize("unreadable", ["stop", "relaunch"])
+def test_a_streak_of_two_kinds_gives_both_notes(unreadable):
+    def hints(*kinds):
+        result = CrawlResult(
+            Path("run"),
+            "dump_failed_repeatedly",
+            1,
+            2,
+            last_foreground=SHOP,
+            last_screen_id="s-1",
+            failed_dumps=kinds,
+        )
+        found = _press_hints(result, package=SHOP, back=False, unreadable=unreadable)
+        return [hint for hint in found if "app in front at the last read" in hint]
+
+    [folder] = hints("folder")
+    assert folder.startswith("the folder for the dump could not be made")
+    for other in ("ids", "malformed", "missing", "timeout"):
+        assert hints("folder", other) == [folder, *hints(other)]
 
 
 def test_the_result_names_a_dump_folder_that_cannot_be_made(fake_adb, android, here):

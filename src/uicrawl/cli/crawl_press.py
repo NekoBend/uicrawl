@@ -1194,14 +1194,17 @@ def _press_hints(
             f"(app in front at the last read: {_printable(str(front))},"
             f" last screen read: {result.last_screen_id or 'none'})"
         )
-        hints.append(
-            f"{NO_DUMP_FOLDER} (its storage may be full), so no screen could be"
-            f" read {last}"
-            if "folder" in result.failed_dumps
-            else "uiautomator dump kept failing; a screen that never settles (a value"
-            " that changes every second, an animation) makes it fail, so avoid"
-            f" that screen {last}" + _dump_failed_suffix(result, unreadable)
-        )
+        if "folder" in result.failed_dumps:
+            hints.append(
+                f"{NO_DUMP_FOLDER} (its storage may be full), so the screen could"
+                f" not be read {last}"
+            )
+        if result.failed_dumps != ("folder",):
+            hints.append(
+                "uiautomator dump kept failing; a screen that never settles (a value"
+                " that changes every second, an animation) makes it fail, so avoid"
+                f" that screen {last}" + _dump_failed_suffix(result, unreadable)
+            )
     return hints
 
 
