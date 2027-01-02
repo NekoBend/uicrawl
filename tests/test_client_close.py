@@ -6,6 +6,7 @@ from __future__ import annotations
 import errno
 import socket
 import struct
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -98,6 +99,8 @@ def test_a_failed_connection_is_in_the_report_of_a_failed_test(
         (OSError(99999, "no SECRET"), "OSError: 99999 ?"),
         (OSError("no SECRET"), "OSError: ?"),
         (OSError("no SECRET", "no SECRET"), "OSError: ?"),
+        # A number of another type can have a text of its own.
+        (OSError(HTTPStatus.OK, "no SECRET"), "OSError: ?"),
     ],
 )
 def test_a_failed_connection_is_told_by_kind_and_number(request, error, text) -> None:
@@ -105,7 +108,8 @@ def test_a_failed_connection_is_told_by_kind_and_number(request, error, text) ->
 
 
 @pytest.mark.parametrize(
-    ("windows", "text"), [(5, f"{REFUSED}, Windows 5"), ("no SECRET", REFUSED)]
+    ("windows", "text"),
+    [(5, f"{REFUSED}, Windows 5"), ("no SECRET", REFUSED), (HTTPStatus.OK, REFUSED)],
 )
 def test_the_windows_number_is_told_too(request, monkeypatch, windows, text) -> None:
     error = ConnectionRefusedError(errno.ECONNREFUSED, "no SECRET")

@@ -43,12 +43,12 @@ def describe(error: OSError) -> str:
     Nothing else of it: a text can hold an address, and the logs of CI are public.
     """
     parts = []
-    if isinstance(error.errno, int):
+    if type(error.errno) is int:
         parts.append(f"{error.errno} {errno.errorcode.get(error.errno, '?')}")
     elif isinstance(error, TimeoutError):
         parts.append("the client's time limit")  # the client gives it no number
     windows = getattr(error, "winerror", None)
-    if isinstance(windows, int):
+    if type(windows) is int:
         parts.append(f"Windows {windows}")
     return f"{type(error).__name__}: {', '.join(parts) or '?'}"
 
