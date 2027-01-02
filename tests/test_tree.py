@@ -886,6 +886,37 @@ def test_a_pressed_row_without_a_twin_keeps_its_reasons(tmp_path):
     assert found == {"e2": ("toggle",), "e4": ()}
 
 
+@pytest.mark.parametrize("name", ["Twin", "Other"])
+def test_a_line_about_an_element_clickable_only_later(tmp_path, name):
+    def home(flags):
+        return make_screen(
+            ".Home",
+            [
+                el(1, cls="FrameLayout"),
+                el(2, 1, cls="ImageButton", desc="Twin", flags=CLICK),
+                el(3, 1, text="Between"),
+                el(4, 1, cls="ImageButton", desc=name, flags=flags),
+            ],
+        )
+
+    folder = Folder(tmp_path)
+    saved, later = home(frozenset()), home(CLICK)
+    home_id = folder.screen(saved)
+    about_id = folder.screen(ABOUT)
+    folder.start("launch")
+    folder.end(home_id)
+    folder.tap(saved, 2, about_id)
+    fingerprint = fingerprint_of(later, later.elements[3])
+    folder.writer.write_skip(home_id, fingerprint, ("disabled",), later.elements[3])
+    folder.finish()
+    node = read_tree(folder.path).screens[home_id]
+    [row] = [r for r in node.rows if r.kind == "row"]
+    assert (row.element_id, row.reasons) == ("e2", ())
+    # The pressed look-alike matches the line, though the reason is not its own.
+    unmatched = [] if name == "Twin" else [(fingerprint, ("disabled",))]
+    assert list(node.unmatched) == unmatched
+
+
 def test_a_fingerprint_that_matches_nothing_is_reported(tmp_path, capsys):
     folder = full_run(tmp_path, finish=False)
     folder.writer.write_skip(
