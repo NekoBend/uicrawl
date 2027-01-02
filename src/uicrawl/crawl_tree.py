@@ -1964,10 +1964,10 @@ class _Twins:
     A line names its element by id, and a later read can give that id to another
     element. So a line is about a twin only when the element it recorded (its id,
     class, resource id, bounds, texts and fingerprint) is found in a read that also
-    holds the row, as another element, and is the row's own in no read; reads where
-    it has the recorded flags and parent come first. Any other line counts for the
-    row. Where a text was not recorded, elements that differ can look the same, so
-    nothing is told apart there."""
+    holds the row, as another element, and is the row's own in no read. Of several
+    reads those count that agree best with the recorded parent and flags. Any other
+    line counts for the row. Where a text was not recorded, elements that differ can
+    look the same, so nothing is told apart there."""
 
     def __init__(
         self,
@@ -2021,7 +2021,8 @@ class _Twins:
         print_: str,
     ) -> bool:
         ident = recorded.get("id")
-        found: list[tuple[bool, bool]] = []  # the same flags and parent, and its own
+        flags = _sorted_texts(recorded.get("flags"))
+        found: list[tuple[int, bool]] = []  # how much agrees, and the row's own
         for key, by_id in self._reads.get(sid, ()):
             element = by_id.get(ident) if isinstance(ident, str) else None
             if (
@@ -2033,13 +2034,14 @@ class _Twins:
             own = element.id in places[key]
             known = self._print_of(key, element)
             if known == print_ or (known is None and own):
-                same = recorded.get("parent") == element.parent and sorted(
-                    element.flags
-                ) == _sorted_texts(recorded.get("flags"))
-                found.append((same, own))
-        # reads where the flags and the parent are the recorded ones come first
-        best = [own for same, own in found if same] or [own for _, own in found]
-        return bool(best) and not any(best)
+                agree = (recorded.get("parent") == element.parent) + (
+                    sorted(element.flags) == flags
+                )
+                found.append((agree, own))
+        # Only the reads where most of the parent and the flags agrees count; the
+        # row's own element among them keeps the line.
+        most = max((agree for agree, _ in found), default=0)
+        return bool(found) and not any(own for agree, own in found if agree == most)
 
     def _print_of(self, key: int | None, element: Element) -> str | None:
         """The element's fingerprint in a read, computed once; None when the text

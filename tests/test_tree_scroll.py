@@ -1433,7 +1433,49 @@ def test_the_recorded_parent_tells_a_twin_at_the_same_place(tmp_path, flags):
     folder.finish()
     node = read_tree(folder.path).screens[before.screen_id]
     [row] = [r for r in node.rows if r.pressed]
-    told = flags in (None, ["clickable"])
+    assert row.reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("line", "told"),
+    [
+        ({"flags": ["clickable", "selected"], "parent": "e9"}, True),
+        ({"flags": ["clickable"], "parent": "e9"}, False),
+        ({"flags": ["clickable", "selected"], "parent": "e2"}, True),
+        ({"flags": ["focused"], "parent": "e9"}, False),
+    ],
+)
+def test_one_recorded_field_can_tell_a_twin_when_the_other_changed(
+    tmp_path, line, told
+):
+    # e5 is the pressed "Same" before the scroll; after it the second "Same", now
+    # selected, is e5 at the same bounds. A later visit gave the line.
+    before = listing(["A", "Same", "Same"])
+    after = listing(["Same", "Same", "B"])
+    after = replace(
+        after,
+        elements=tuple(
+            replace(e, flags=("clickable", "selected")) if e.id == "e5" else e
+            for e in after.elements
+        ),
+    )
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 5, LEAF.screen_id)
+    scroll(folder, before, after)
+    element = after.elements[4]
+    folder.writer.write_skip(
+        before.screen_id,
+        fingerprint_of(after, element),
+        ["covered"],
+        {**element.to_dict(), **line},
+    )
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
     assert row.reasons == (() if told else ("covered",))
 
 
