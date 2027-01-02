@@ -24,10 +24,10 @@ classifiers = [
 dependencies = [
     # Pinned to a tag, or to a commit where no version is tagged yet. The packages
     # name each other in the same way, so all of them must name the same ones.
-    "adbwire @ git+https://github.com/NekoBend/adbwire.git@v0.1.0a2",
-    "stateset @ git+https://github.com/NekoBend/stateset.git@f34a184ac49668c9c94c521aecb6e91c684edfba",
-    "uidrive @ git+https://github.com/NekoBend/uidrive.git@818dc8a7f22585e5369b5d1f597cca0e176dbaf0",
-    "uiprobe @ git+https://github.com/NekoBend/uiprobe.git@82b8f561f37db0993f6952bd929976a32ba103c3",
+    "adbwire @ git+https://github.com/NekoBend/adbwire.git@v0.1.0a3",
+    "stateset @ git+https://github.com/NekoBend/stateset.git@ccec18d2173c4be1c952d681e42cecf0d0b403c8",
+    "uidrive @ git+https://github.com/NekoBend/uidrive.git@f86479166b7c3d40bf2bd24e5638c28e4cc60cea",
+    "uiprobe @ git+https://github.com/NekoBend/uiprobe.git@065fc8cad5ffe7bbbb172d54966f526cfe6256ad",
 ]
 
 [project.scripts]
@@ -44,8 +44,8 @@ module-name = "uicrawl"
 dev = [
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
-    "ruff==0.17.7",
-    "ty==1.4.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
 ]
 
 [tool.ruff.lint]

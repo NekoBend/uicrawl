@@ -1,4 +1,4 @@
-# Copied from NekoBend/adbwire, tests/conftest.py, commit 13afa2ff69147a1beade9d7d19a9d1162163a61c.
+# Copied from NekoBend/adbwire, tests/conftest.py, commit cb1637632f5c11afc2a48fa33b61ee5ca370426a.
 """Shared fixtures: a clean environment, network, process and file guards, fake adb.
 
 This is the one source of the guards and the fake adb server. A suite of tools
