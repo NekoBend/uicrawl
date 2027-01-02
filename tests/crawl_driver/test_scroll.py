@@ -14,6 +14,8 @@ from adbwire.select import PIN_NOT_PROVEN
 from tests.fake_device import (
     El,
     FakeAndroid,
+    _full_component,
+    _hex,
     assert_input_kinds,
     assert_inputs_only_in,
     assert_no_long_press,
@@ -400,6 +402,52 @@ def test_a_popup_of_the_apps_own_uid_over_the_point_refuses_the_scroll_not_the_t
     # the rows are tapped (the popup is not over their points)
     assert tapped(out) == [f"Row {n:02d}" for n in range(1, 9)]
     assert result.stop_reason == "exhausted"
+
+
+@pytest.mark.parametrize(
+    ("owner", "goes"), [(SHOP, True), (OVERLAY, False)], ids=["own_uid", "other_uid"]
+)
+def test_a_popup_with_the_focused_windows_title_is_told_apart_by_its_uid_only(
+    tmp_path, device, android, clock, monkeypatch, owner, goes
+):
+    # The limit that docs/safety.md names under "Which window takes the press":
+    # two windows that pass the ownership test and have the same title look the
+    # same, so the wheel goes. With another uid the same title does not help.
+    title = _full_component(android.screens["main"].component)
+    x, y = POINT
+    android.overlays.append((title, owner, (x - 20, y - 10, x + 20, y + 10)))
+    dumped = android._dumpsys_input
+
+    def own_hash() -> str:
+        # The fake makes the hash from the title; a device gives each window its
+        # own. The popup's row stands above the focused window's.
+        return dumped().replace(_hex(title), "7f3a7f3", 1)
+
+    monkeypatch.setattr(android, "_dumpsys_input", own_hash)
+    assert own_hash().count("7f3a7f3") == 1
+    out = tmp_path / "run"
+    # depth 1: the list is scrolled and nothing is tapped, so every input counts
+    run(device, clock, out, limits=Limits(depth=1, actions=200))
+    asked = scrolls(out)
+    ids = {r["action_id"] for r in asked}
+    assert ids
+    refused = [r for r in not_sent(out) if r["action_id"] in ids]
+    if goes:
+        # every wheel went to a point inside the popup
+        assert_input_kinds(android, {"wheel"})
+        points = [i.point for i in android.inputs]
+        assert points == [tuple(r["action"]["point"]) for r in asked]
+        assert set(points) == {POINT}
+        assert not refused
+        return
+    assert not android.inputs  # no wheel, and nothing in its place
+    assert {r["action_id"] for r in refused} == ids
+    for record in refused:
+        assert record["reason"] == "covered_by_other"
+        assert record["details"] == {
+            "window": title,
+            "owner_uid": android.uid_of(OVERLAY),
+        }
 
 
 def test_the_scroll_goes_when_the_window_at_the_point_is_the_focused_one(
