@@ -15,9 +15,9 @@ too.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import os
+import traceback
 from typing import TYPE_CHECKING
 
 import pytest
@@ -75,8 +75,35 @@ class Faults:
         # (outcome, method, command, transport id, the pin had failed)
         self.log: list[tuple[str, str, str | None, int | None, bool]] = []
         self.device: Device | None = None
+        # Errors that this class did not make, and what ended the run.
+        self.unplanned: list[tuple[int, Exception]] = []
+        self.ended: Exception | str | None = None
+
+    def story(self) -> str:
+        """What a run did that ended before the call that was to fail."""
+        errors = [*self.unplanned]
+        ended = self.ended
+        if isinstance(ended, Exception) and all(e is not ended for _, e in errors):
+            errors.append((self.calls, ended))
+        shown = "".join(
+            f"\nafter call {number}:\n{''.join(traceback.format_exception(error))}"
+            # The client puts the reason of a failed connection in here only.
+            f"details: {getattr(error, 'details', None)}"
+            for number, error in errors
+        )
+        return (
+            f"call {self.fail_at} was to fail, the run made {self.calls} "
+            f"and ended with {ended!r}{shown or '; no error was seen'}"
+        )
 
     def wrap(self, name: str, original: Callable[..., object]) -> Callable[..., object]:
+        def real(client: AdbClient, *args: object, **kwargs: object) -> object:
+            try:
+                return original(client, *args, **kwargs)
+            except Exception as error:
+                self.unplanned.append((self.calls, error))
+                raise
+
         def call(client: AdbClient, *args: object, **kwargs: object) -> object:
             self.calls += 1
             command = str(args[1]) if name in ("shell", "exec_out") else None
@@ -85,14 +112,14 @@ class Faults:
             broken = getattr(self.device, "_broken", None) is not None
             if self.calls == self.fail_at:
                 if self.kind == "reply_lost":
-                    original(client, *args, **kwargs)  # it reached the server
+                    real(client, *args, **kwargs)  # it reached the server
                 if self.swap and self.android is not None:
                     self.android.boot_id = OTHER_BOOT
                 self.failed_at = len(self.log)
                 self.log.append(("failed", name, command, number, broken))
                 error = KINDS[self.kind]()
                 raise error
-            result = original(client, *args, **kwargs)
+            result = real(client, *args, **kwargs)
             self.log.append(("ok", name, command, number, broken))
             return result
 
@@ -126,7 +153,8 @@ def crawl_with(
             )
         try:
             device = Device(adb_server=server.address, pin=True)
-        except (UiprobeError, ValueError):
+        except (UiprobeError, ValueError) as error:
+            faults.ended = error
             return  # the fault hit the choice or the first pin: nothing else
         faults.device = device
         ticks = [0.0]
@@ -138,8 +166,11 @@ def crawl_with(
         device._clock = clock  # the test seam of Device: no real waiting
         device._sleep = lambda _seconds: None
         # An ending with an error is allowed; what went out is checked.
-        with contextlib.suppress(UiprobeError, ValueError):
-            run(device, Clock(), tmp_path / name, limits=LIMITS)
+        try:
+            result = run(device, Clock(), tmp_path / name, limits=LIMITS)
+            faults.ended = result.stop_reason
+        except (UiprobeError, ValueError) as error:
+            faults.ended = error
 
 
 def violations(faults: Faults) -> list[str]:
@@ -183,6 +214,27 @@ def test_the_crawl_without_faults_sends_inputs(tmp_path, monkeypatch):
     assert violations(faults) == []
 
 
+@pytest.mark.parametrize("at", [1, 30])
+def test_a_run_that_ends_too_early_tells_why(tmp_path, monkeypatch, at):
+    """An error that no fault made, such as a connection that timed out, is in the
+    message of the failed check, wherever in the run it came."""
+    faults = Faults(1000, "broken")
+    original = AdbClient.shell if at > 1 else AdbClient.devices
+    name = original.__name__
+
+    def failing(client, *args, **kwargs):
+        if faults.calls >= at:
+            raise AdbServerUnavailableError("no server", details={"reason": "10060"})
+        return original(client, *args, **kwargs)
+
+    monkeypatch.setattr(AdbClient, name, failing)
+    crawl_with(tmp_path, monkeypatch, faults, "early")
+    assert faults.failed_at is None
+    assert "call 1000 was to fail" in faults.story()
+    assert "AdbServerUnavailableError: no server" in faults.story()
+    assert "details: {'reason': '10060'}" in faults.story()
+
+
 @pytest.mark.parametrize("swap", [False, True], ids=["same", "swapped"])
 @pytest.mark.parametrize("kind", sorted(KINDS))
 def test_every_request_failed_once_keeps_the_pin_rule(
@@ -191,12 +243,12 @@ def test_every_request_failed_once_keeps_the_pin_rule(
     clean = Faults(None, kind)
     crawl_with(tmp_path, monkeypatch, clean, f"clean-{kind}")
     total = clean.calls
-    assert total > 50
+    assert total > 50, clean.story()
     broken_runs: dict[int, list[str]] = {}
     for fail_at in range(1, total + 1):
         faults = Faults(fail_at, kind, swap=swap)
         crawl_with(tmp_path, monkeypatch, faults, f"{kind}-{swap}-{fail_at}")
-        assert faults.failed_at is not None
+        assert faults.failed_at is not None, faults.story()
         found = violations(faults)
         if found:
             broken_runs[fail_at] = found
