@@ -10,7 +10,7 @@ uv run ty check
 uv run pytest
 ```
 
-CI runs them on Linux and Windows with Python 3.12, 3.13 and 3.14, but not on macOS.
+CI runs them on Linux and Windows with Python 3.12 to 3.15, but not on macOS. It also runs them with the free-threaded builds of 3.14 and 3.15, where a failed test is only a warning.
 
 A separate job, with Python 3.12 on both systems, builds the wheel, installs it outside the checkout, starts the commands and compares the names of the package's files with `src/uicrawl`.
 
