@@ -287,7 +287,11 @@ def test_a_streak_of_two_kinds_gives_both_notes(unreadable):
         return [hint for hint in found if "app in front at the last read" in hint]
 
     [folder] = hints("folder")
-    assert folder.startswith("the folder for the dump could not be made")
+    assert folder == (
+        "the folder for the dump could not be made on the device (its storage may"
+        " be full), so the screen could not be read (app in front at the last"
+        f" read: {SHOP}, last screen read: s-1)"
+    )
     for other in ("ids", "malformed", "missing", "timeout"):
         assert hints("folder", other) == [folder, *hints(other)]
 
