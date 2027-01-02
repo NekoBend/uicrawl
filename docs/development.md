@@ -55,13 +55,13 @@ The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.p
 - After `uv sync --locked` the commits in the project's environment agree, also when a tag was moved: uv installs the locked commit.
 - A package is not compared when Python finds no metadata of it, for example when only its source folder is on `PYTHONPATH`. (A `*.egg-info` folder there counts as metadata, without a commit.) When all the others agree, the test is skipped and the reason names the package.
 
-An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone. Start it at the top of the repository, with the `python` of the environment in question; that environment needs pytest and nothing else:
+An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone. Start it at the top of the repository, with the `python` of the environment in question; that environment needs pytest and nothing else. `PYTEST_ADDOPTS` must not be set:
 
 ```sh
 python -m pytest -o addopts= --noconftest -rs tests/test_pins.py::test_the_installed_packages_are_the_locked_commits
 ```
 
-Plain `uv run` would hide a difference: it may update `uv.lock`, and it syncs the project's environment, before pytest starts. `--no-sync` leaves out both.
+Plain `uv run` can hide a difference: it may update `uv.lock`, and it syncs the project's environment, before pytest starts. `--no-sync` leaves out both.
 
 ## History
 
