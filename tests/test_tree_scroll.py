@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from uicrawl import crawl_tree
+from uicrawl.crawl import fingerprint_of
 from uicrawl.crawl_tree import GATE_WARNING, read_tree
 from uiprobe.model import Bounds
 
@@ -1276,6 +1278,278 @@ def test_the_reasons_of_every_id_for_one_fingerprint_are_merged(tmp_path):
     assert [reasons for _fp, reasons in node.unmatched] == [("slider",)]
 
 
+@pytest.mark.parametrize(
+    ("refused", "expected"),
+    [(5, [(), ("toggle",)]), (3, [("toggle",), ("toggle",)])],
+)
+def test_a_twin_pressed_after_a_scroll_has_only_the_reasons_that_name_it(
+    tmp_path, refused, expected
+):
+    # The two "Same" are e5 and e7 before the scroll, e3 and e5 after it: the
+    # line of the second one names the id that the first one had before.
+    folder = Folder(tmp_path)
+    first = listing(["A", "Same", "Same"])
+    second = listing(["Same", "Same"])
+    assert first.screen_id != second.screen_id
+    for screen in (first, second, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(first.screen_id)
+    number = scroll(folder, first, second)
+    tap_after(folder, second, 3, LEAF.screen_id, number)
+    folder.skip(second, refused, "toggle")
+    folder.finish()
+    node = read_tree(folder.path).screens[first.screen_id]
+    same = [r for r in node.rows if r.name == "Same" and r.kind == "row"]
+    assert [r.pressed for r in same] == [True, False]
+    assert [r.reasons for r in same] == expected
+    assert node.unmatched == []
+
+
+def moved(screen, by):
+    """The screen with every element inside the list `by` pixels further down."""
+    return replace(
+        screen,
+        elements=tuple(
+            replace(
+                e,
+                bounds=Bounds(
+                    e.bounds.left,
+                    e.bounds.top + by,
+                    e.bounds.right,
+                    e.bounds.bottom + by,
+                ),
+            )
+            if e.parent not in {None, "e1"}
+            else e
+            for e in screen.elements
+        ),
+    )
+
+
+def twin_reasons(tmp_path, before, after, pressed, refused):
+    """The rows named "Same" after a scroll from `before` to `after`, with a tap on
+    element `pressed` and a line on element `refused` of the second read."""
+    folder = Folder(tmp_path)
+    for screen in (before, after, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    number = scroll(folder, before, after)
+    tap_after(folder, after, pressed, LEAF.screen_id, number)
+    folder.skip(after, refused, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    assert node.unmatched == []
+    return [(r.pressed, r.reasons) for r in node.rows if r.name == "Same"]
+
+
+def test_a_twin_that_only_the_later_read_has_keeps_its_reason_to_itself(tmp_path):
+    before, after = listing(["A", "B", "Same"]), listing(["Same", "Same"])
+    assert before.screen_id != after.screen_id
+    found = twin_reasons(tmp_path, before, after, 3, 5)
+    assert found == [(True, ()), (False, ("disabled",))]
+
+
+def test_an_id_that_the_twin_took_over_does_not_carry_its_reason(tmp_path):
+    # e5 is the first "Same" before the scroll and the second one after it, and
+    # both reads have one screen id: only the bounds in the line tell them apart.
+    before = listing(["A", "Same", "Same"])
+    after = moved(listing(["Same", "Same", "B"]), 7)
+    assert before.screen_id == after.screen_id
+    found = twin_reasons(tmp_path, before, after, 3, 5)
+    assert found == [(True, ()), (False, ("disabled",))]
+
+
+def test_the_recorded_flags_tell_a_twin_at_the_same_place(tmp_path):
+    # e5 is the first "Same" before the scroll and the second, disabled one after
+    # it, at the same bounds; the first was pressed before the scroll.
+    before = listing(["A", "Same", "Same"])
+    after = listing(["Same", "Same", "B"])
+    after = replace(
+        after,
+        elements=tuple(
+            replace(e, flags=("clickable", "disabled")) if e.id == "e5" else e
+            for e in after.elements
+        ),
+    )
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 5, LEAF.screen_id)
+    scroll(folder, before, after)
+    folder.skip(after, 5, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    same = [(r.pressed, r.reasons) for r in node.rows if r.name == "Same"]
+    assert same == [(True, ()), (False, ("disabled",))]
+
+
+@pytest.mark.parametrize("flags", [None, ["clickable"], [{}], "clickable"])
+def test_the_recorded_parent_tells_a_twin_at_the_same_place(tmp_path, flags):
+    # The first "Go" is e7 in the box e5 before the scroll. After it the second one
+    # is e7, in the box e6: only the parent in the line tells the two apart.
+    def go(number, box):
+        place = Bounds(0, number * 10, 100, number * 10 + 10)
+        return el(number, box, cls="Button", text="Go", flags=CLICK, bounds=place)
+
+    def box(number):
+        return el(number, 2, cls="LinearLayout")
+
+    top = listing([]).elements
+    before = make_screen(
+        ".List",
+        [
+            *top,
+            el(3, 2, text="A"),
+            el(4, 2, text="B"),
+            box(5),
+            el(6, 5, text="C"),
+            go(7, 5),
+            box(8),
+            go(9, 8),
+        ],
+    )
+    after = make_screen(
+        ".List", [*top, el(3, 2, text="B"), box(4), go(5, 4), box(6), go(7, 6)]
+    )
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 7, LEAF.screen_id)
+    scroll(folder, before, after, to=before)
+    line = after.elements[6].to_dict()
+    assert (line["id"], line["parent"]) == ("e7", "e6")
+    if flags is not None:
+        line["flags"] = flags
+    folder.writer.write_skip(
+        before.screen_id, fingerprint_of(after, after.elements[6]), ["covered"], line
+    )
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("line", "told"),
+    [
+        ({"flags": ["clickable", "selected"], "parent": "e9"}, True),
+        ({"flags": ["clickable"], "parent": "e9"}, False),
+        ({"flags": ["clickable", "selected"], "parent": "e2"}, True),
+        ({"flags": ["focused"], "parent": "e9"}, False),
+    ],
+)
+def test_one_recorded_field_can_tell_a_twin_when_the_other_changed(
+    tmp_path, line, told
+):
+    # e5 is the pressed "Same" before the scroll; after it the second "Same", now
+    # selected, is e5 at the same bounds. A later visit gave the line.
+    before = listing(["A", "Same", "Same"])
+    after = listing(["Same", "Same", "B"])
+    after = replace(
+        after,
+        elements=tuple(
+            replace(e, flags=("clickable", "selected")) if e.id == "e5" else e
+            for e in after.elements
+        ),
+    )
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 5, LEAF.screen_id)
+    scroll(folder, before, after)
+    element = after.elements[4]
+    folder.writer.write_skip(
+        before.screen_id,
+        fingerprint_of(after, element),
+        ["covered"],
+        {**element.to_dict(), **line},
+    )
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == (() if told else ("covered",))
+
+
+def test_a_row_with_an_empty_password_field_keeps_its_own_reason(tmp_path):
+    # The row is e5 before the scroll and e3 after it. There e5 is a row that
+    # looks the same, but its field is no password field.
+    def rows(names, passwords):
+        screen = listing(names)
+        return replace(
+            screen,
+            elements=tuple(
+                replace(
+                    e,
+                    flags=("password",) if e.id in passwords else (),
+                    text="",
+                    content_desc="Same",
+                )
+                if e.text == "Same"
+                else e
+                for e in screen.elements
+            ),
+        )
+
+    before = rows(["A", "Same", "B"], {"e6"})
+    after = rows(["Same", "Same", "B"], {"e4"})
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.skip(before, 5, "password_field")
+    number = scroll(folder, before, after)
+    tap_after(folder, after, 3, LEAF.screen_id, number)
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ("password_field",)
+
+
+def test_a_row_that_took_the_place_of_another_keeps_its_own_reason(tmp_path):
+    # The label is on a child, so the row at e5 is the same by class and bounds.
+    before = listing(["Display", "Privacy"])
+    after = listing(["Privacy", "Display"])
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 3, LEAF.screen_id)
+    folder.skip(after, 5, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    found = {r.name: r.reasons for r in node.rows if r.kind == "row"}
+    assert found == {"Display": ("disabled",), "Privacy": ()}
+
+
+def test_a_fuller_row_at_the_place_of_a_twin_has_only_its_own_reason(tmp_path):
+    folder, first, after, first_rows, after_rows, number = cut_off_run(
+        tmp_path,
+        above=(("Open",), 300, 500),
+        early=(("Open",), 2300, BOTTOM),
+        late=((("Open", "On"), 300, 500), (("D",), 600, 900)),
+    )
+    folder.skip(first, first_rows[0], "disabled")
+    folder.skip(first, first_rows[1], "not_visible")
+    tap_after(folder, after, after_rows[0], LEAF.screen_id, number)
+    folder.finish()
+    [row] = [r for r in shelf_rows(folder, first) if r.pressed]
+    assert row.texts == ("Open", "On")
+    assert row.reasons == ("not_visible",)
+
+
 def test_every_member_keeps_its_own_unmatched_entry(tmp_path):
     folder = Folder(tmp_path)
     first = listing(["A", "B", "C"])
@@ -1519,15 +1793,16 @@ def shelf(
 def cut_off_run(
     tmp_path,
     *,
+    above=(("A",), 200, 400),
     early=(("Cut",), 2300, BOTTOM),
     late=((("Cut", "On"), 300, 500), (("D",), 600, 900)),
     first_list=None,
     after_list=None,
 ):
-    """A list whose last row is `early`; after a scroll the same row shows its
+    """A list of the rows `above` and `early`; after a scroll the same row shows its
     title and its summary, higher up in the list (`late` are the rows then)."""
     folder = Folder(tmp_path)
-    first, first_rows = shelf([(("A",), 200, 400), early], **(first_list or {}))
+    first, first_rows = shelf([above, early], **(first_list or {}))
     after, after_rows = shelf(list(late), **(after_list or {}))
     assert first.screen_id != after.screen_id  # the summary is one element more
     for screen in (first, after, LEAF):
