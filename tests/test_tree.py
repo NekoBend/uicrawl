@@ -901,6 +901,7 @@ def test_a_line_about_an_element_clickable_only_later(tmp_path, name):
 
     folder = Folder(tmp_path)
     saved, later = home(frozenset()), home(CLICK)
+    assert saved.screen_id == later.screen_id
     home_id = folder.screen(saved)
     about_id = folder.screen(ABOUT)
     folder.start("launch")
