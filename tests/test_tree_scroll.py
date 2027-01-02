@@ -1276,6 +1276,34 @@ def test_the_reasons_of_every_id_for_one_fingerprint_are_merged(tmp_path):
     assert [reasons for _fp, reasons in node.unmatched] == [("slider",)]
 
 
+@pytest.mark.parametrize(
+    ("refused", "expected"),
+    [(5, [(), ("toggle",)]), (3, [("toggle",), ("toggle",)])],
+)
+def test_a_twin_pressed_after_a_scroll_has_only_the_reasons_that_name_it(
+    tmp_path, refused, expected
+):
+    # The two "Same" are e5 and e7 before the scroll, e3 and e5 after it: the
+    # line of the second one names the id that the first one had before.
+    folder = Folder(tmp_path)
+    first = listing(["A", "Same", "Same"])
+    second = listing(["Same", "Same"])
+    assert first.screen_id != second.screen_id
+    for screen in (first, second, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(first.screen_id)
+    number = scroll(folder, first, second)
+    tap_after(folder, second, 3, LEAF.screen_id, number)
+    folder.skip(second, refused, "toggle")
+    folder.finish()
+    node = read_tree(folder.path).screens[first.screen_id]
+    same = [r for r in node.rows if r.name == "Same" and r.kind == "row"]
+    assert [r.pressed for r in same] == [True, False]
+    assert [r.reasons for r in same] == expected
+    assert node.unmatched == []
+
+
 def test_every_member_keeps_its_own_unmatched_entry(tmp_path):
     folder = Folder(tmp_path)
     first = listing(["A", "B", "C"])

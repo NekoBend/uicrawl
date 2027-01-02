@@ -831,6 +831,65 @@ def test_why_adds_the_reasons_of_unpressed_rows(tmp_path, capsys):
     assert "├─ Same [no change]" in lines
 
 
+def _twin_rows(tmp_path, *skips, tapped=2, named=("Twin", "Twin"), **more):
+    """The reasons in the JSON of two rows, e2 and e4, by element id; `tapped` was
+    pressed and `skips` are (element number, reason) lines."""
+    folder = Folder(tmp_path, **more)
+    home = make_screen(
+        ".Home",
+        [
+            el(1, cls="FrameLayout"),
+            el(2, 1, cls="ImageButton", desc=named[0], flags=CLICK),
+            el(3, 1, text="Between"),
+            el(4, 1, cls="ImageButton", desc=named[1], flags=CLICK),
+        ],
+    )
+    home_id = folder.screen(home)
+    about_id = folder.screen(ABOUT)
+    folder.start("launch")
+    folder.end(home_id)
+    if tapped:
+        folder.tap(home, tapped, about_id)
+    for number, reason in skips:
+        folder.skip(home, number, reason)
+    folder.finish()
+    node = read_tree(folder.path).screens[home_id]
+    assert not node.unmatched
+    return {r.element_id: r.reasons for r in node.rows if r.kind == "row"}
+
+
+@pytest.mark.parametrize("record_text", [True, False])
+@pytest.mark.parametrize("named", [("Twin", "Twin"), ("", "")])
+@pytest.mark.parametrize(("tapped", "other"), [(2, 4), (4, 2)])
+def test_a_pressed_row_has_no_reason_of_its_twin(
+    tmp_path, record_text, named, tapped, other
+):
+    found = _twin_rows(
+        tmp_path,
+        (other, "toggle"),
+        tapped=tapped,
+        named=named,
+        record_text=record_text,
+    )
+    assert found == {f"e{tapped}": (), f"e{other}": ("toggle",)}
+
+
+def test_a_pressed_row_keeps_the_reasons_of_lines_that_name_it(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), (2, "disabled"))
+    assert found["e2"] == ("disabled",)
+    assert found["e4"] == ("toggle", "disabled")
+
+
+def test_twins_that_were_not_pressed_share_the_line(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), tapped=None)
+    assert found == {"e2": ("toggle",), "e4": ("toggle",)}
+
+
+def test_a_pressed_row_without_a_twin_keeps_its_reasons(tmp_path):
+    found = _twin_rows(tmp_path, (2, "toggle"), named=("One", "Two"))
+    assert found == {"e2": ("toggle",), "e4": ()}
+
+
 def test_a_fingerprint_that_matches_nothing_is_reported(tmp_path, capsys):
     folder = full_run(tmp_path, finish=False)
     folder.writer.write_skip(
