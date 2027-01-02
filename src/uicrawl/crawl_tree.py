@@ -1499,18 +1499,10 @@ class _Skips:
     # Used where texts are blanked in the records, so the fingerprint cannot
     # be computed again from the screen file.
     by_element: dict[str, dict[str, str]] = field(default_factory=dict)
-    # screen id -> (fingerprint, element id) -> the reasons of the lines that
-    # name that very element.
-    named: dict[str, dict[tuple[str, str], list[str]]] = field(default_factory=dict)
-
-    def of_places(self, places: set[tuple[str, str]], fingerprint: str) -> set[str]:
-        """The reasons of the lines that name one of `places`, each a screen id and
-        an element id, with this fingerprint."""
-        return {
-            reason
-            for sid, ident in places
-            for reason in self.named.get(sid, {}).get((fingerprint, ident), ())
-        }
+    # screen id -> fingerprint -> the element that each line names, with its reasons.
+    lines: dict[str, dict[str, list[tuple[dict[str, object], list[str]]]]] = field(
+        default_factory=dict
+    )
 
 
 def _read_skips(base: Path, warnings: _Warnings) -> _Skips:
@@ -1537,11 +1529,12 @@ def _read_skips(base: Path, warnings: _Warnings) -> _Skips:
         else:
             bucket = skips.by_screen.setdefault(sid, {}).setdefault(fingerprint, [])
             element = line.get("element")
+            lines = skips.lines.setdefault(sid, {})
+            named = element if isinstance(element, dict) else {}
+            lines.setdefault(fingerprint, []).append((named, listed))
             ident = element.get("id") if isinstance(element, dict) else None
             if isinstance(ident, str):
                 skips.by_element.setdefault(sid, {}).setdefault(ident, fingerprint)
-                named = skips.named.setdefault(sid, {})
-                named.setdefault((fingerprint, ident), []).extend(listed)
         bucket.extend(r for r in listed if r not in bucket)
     return skips
 
@@ -1956,13 +1949,97 @@ def _first_by_print(
     return found
 
 
+class _Twins:
+    """Tells which skip lines are about a pressed row's twin: another element of
+    the same fingerprint, on the same read of the screen.
+
+    A line names its element by id, and a later read can give that id to another
+    element. So a line is about a twin only when the element it recorded (its id,
+    class, resource id, bounds and texts) is found in a read that also holds the
+    row, as another element, and is the row's own in no read. Any other line counts
+    for the row. Without the texts a row is not followed from read to read, so a
+    line also counts when its element is found in a read not known to hold the row."""
+
+    def __init__(
+        self,
+        rows: list[Row],
+        stand_in: dict[tuple[int | None, str], Row],
+        replaced: list[tuple[Row, Row]],
+        views: list[_View],
+        owners: dict[int | None, str | None],
+        *,
+        texts: bool,
+    ) -> None:
+        self._texts = texts
+        # the reads of each screen id, with their elements
+        self._reads: dict[str, list[tuple[int | None, dict[str, Element]]]] = {}
+        for key, screen in views:
+            found = self._reads.setdefault(owners.get(key) or owners[None] or "", [])
+            found.append((key, {e.id: e for e in screen.elements}))
+        # by the id() of a pressed row, where it was seen: read -> its element ids
+        self._places: dict[int, dict[int | None, set[str]]] = {
+            id(row): {row.view_key: {row.element_id}} for row in rows if row.pressed
+        }
+        for (key, element_id), row in stand_in.items():
+            if id(row) in self._places:
+                self._places[id(row)].setdefault(key, set()).add(element_id)
+        # a press counts for the cut-off versions that the row replaced too
+        for old, kept in reversed(replaced):
+            if id(kept) in self._places:
+                self._places[id(old)] = self._places[id(kept)]
+
+    def without(
+        self,
+        row: Row,
+        reasons: list[str],
+        skips: _Skips,
+        ids: list[str],
+        fingerprint: str,
+    ) -> tuple[str, ...]:
+        """The `reasons` that the lines of `ids` give for `fingerprint`, for a
+        pressed row without those that only lines about its twin give."""
+        places = self._places.get(id(row))
+        if places is None:
+            return tuple(reasons)
+        own = {
+            reason
+            for sid in ids
+            for element, listed in skips.lines.get(sid, {}).get(fingerprint, ())
+            if not self._is_twin(element, sid, places)
+            for reason in listed
+        }
+        return tuple(reason for reason in reasons if reason in own)
+
+    def _is_twin(
+        self,
+        recorded: dict[str, object],
+        sid: str,
+        places: dict[int | None, set[str]],
+    ) -> bool:
+        twin = False
+        ident = recorded.get("id")
+        for key, by_id in self._reads.get(sid, ()):
+            element = by_id.get(ident) if isinstance(ident, str) else None
+            if element is None or not _same_element(
+                recorded, element, texts=self._texts
+            ):
+                continue
+            if key in places:
+                if element.id in places[key]:
+                    return False
+                twin = True
+            elif not self._texts:
+                return False  # the row itself, perhaps, as that read had it
+        return twin
+
+
 def _match_skips(
     owner: list[tuple[Row, Screen]],
     by_fp: dict[str, list[str]],
     skips: _Skips,
     ids: list[str],
     owners: dict[int | None, str | None],
-    pressed: dict[int, set[tuple[str, str]]],
+    twins: _Twins,
     *,
     record_text: bool,
 ) -> set[str]:
@@ -1973,12 +2050,9 @@ def _match_skips(
     Where the texts were blanked, the element id of a line is all there is, and it
     is looked up only under the id that owns the read the row came from.
 
-    `pressed` holds, by the `id()` of each row that was pressed, where its element
-    was seen: the screen id of a read and the element id in it. Identical elements
-    with the same reasons share one line, so a row that was not pressed takes the
-    reasons of its fingerprint whichever element the line names. A pressed row
-    whose read has another element of its fingerprint takes only the reasons of
-    the lines that name its own element: the others are about its twin."""
+    Identical elements with the same reasons share one line, so a row that was not
+    pressed takes the reasons of its fingerprint whichever element the line names.
+    A pressed row leaves out those that are about its twin (see `_Twins`)."""
     seen: set[str] = set()
     indexes: dict[int, tuple[_Prints, dict[str, Element]]] = {}
     for row, view in owner:
@@ -1993,11 +2067,6 @@ def _match_skips(
         prints, by_id = held
         element = by_id[row.element_id]
         fp = prints.of(element)
-        places = pressed.get(id(row))
-        if places is not None and not any(
-            prints.of(e) == fp for e in view.elements if e.id != element.id
-        ):
-            places = None  # no twin: every line of the fingerprint is about it
         blanked = not record_text or "password" in element.flags
         if len(ids) > 1 and blanked:
             # Several ids make one screen and the texts are blanked: a
@@ -2007,7 +2076,7 @@ def _match_skips(
             fp = skips.by_element.get(home, {}).get(row.element_id, fp)
             reasons = skips.by_screen.get(home, {}).get(fp)
             if reasons is not None:
-                row.reasons = _own_reasons(reasons, skips, places, fp)
+                row.reasons = twins.without(row, reasons, skips, [home], fp)
                 seen.add(fp)
             continue
         if fp not in by_fp and blanked:
@@ -2015,23 +2084,9 @@ def _match_skips(
             # fingerprint cannot match; the element id of the line does.
             fp = skips.by_element.get(ids[0], {}).get(row.element_id, fp)
         if fp in by_fp:
-            row.reasons = _own_reasons(by_fp[fp], skips, places, fp)
+            row.reasons = twins.without(row, by_fp[fp], skips, ids, fp)
             seen.add(fp)
     return seen
-
-
-def _own_reasons(
-    reasons: list[str],
-    skips: _Skips,
-    places: set[tuple[str, str]] | None,
-    fingerprint: str,
-) -> tuple[str, ...]:
-    """The `reasons` of a fingerprint that count for one row: all of them, or with
-    `places` (see `_match_skips`) those of the lines that name one of them."""
-    if places is None:
-        return tuple(reasons)
-    own = skips.of_places(places, fingerprint)
-    return tuple(reason for reason in reasons if reason in own)
 
 
 def _unmatched(
@@ -2405,20 +2460,9 @@ def _node(  # noqa: PLR0912 - one step per kind of read
         unchecked = True
         unmatched = _unmatched(skips, ids, set())
     elif by_fp:
-        pressed = {
-            id(row): {(owners.get(row.view_key) or sid, row.element_id)}
-            for row in rows
-            if row.pressed
-        }
-        for (view, element_id), row in stand_in.items():
-            if id(row) in pressed:
-                pressed[id(row)].add((owners.get(view) or sid, element_id))
-        # a press counts for the cut-off versions that the row replaced too
-        for old, kept in reversed(replaced):
-            if id(kept) in pressed:
-                pressed[id(old)] = pressed[id(kept)]
+        twins = _Twins(rows, stand_in, replaced, views, owners, texts=record_text)
         seen = _match_skips(
-            owner, by_fp, skips, ids, owners, pressed, record_text=record_text
+            owner, by_fp, skips, ids, owners, twins, record_text=record_text
         )
         unmatched = _unmatched(skips, ids, seen)
         # a row that a fuller read replaced hands its reasons on

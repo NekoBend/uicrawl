@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -43,6 +44,11 @@ def listing(texts, *, activity=".List"):
         elements.append(el(row, 2, cls="LinearLayout", flags=CLICK))
         elements.append(el(row + 1, row, text=text))
     return make_screen(activity, elements)
+
+
+def listing_of(rows):
+    """The list of `listing` with `rows` (elements from e3 on) in it."""
+    return make_screen(".List", [*listing([]).elements, *rows])
 
 
 LEAF = make_screen(".Leaf", [el(1, cls="FrameLayout"), el(2, 1, text="Leaf")])
@@ -1302,6 +1308,84 @@ def test_a_twin_pressed_after_a_scroll_has_only_the_reasons_that_name_it(
     assert [r.pressed for r in same] == [True, False]
     assert [r.reasons for r in same] == expected
     assert node.unmatched == []
+
+
+def moved(screen, by):
+    """The screen with every element inside the list `by` pixels further down."""
+    return replace(
+        screen,
+        elements=tuple(
+            replace(
+                e,
+                bounds=Bounds(
+                    e.bounds.left,
+                    e.bounds.top + by,
+                    e.bounds.right,
+                    e.bounds.bottom + by,
+                ),
+            )
+            if e.parent not in {None, "e1"}
+            else e
+            for e in screen.elements
+        ),
+    )
+
+
+def twin_reasons(tmp_path, before, after, pressed, refused):
+    """The rows named "Same" after a scroll from `before` to `after`, with a tap on
+    element `pressed` and a line on element `refused` of the second read."""
+    folder = Folder(tmp_path)
+    for screen in (before, after, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    number = scroll(folder, before, after)
+    tap_after(folder, after, pressed, LEAF.screen_id, number)
+    folder.skip(after, refused, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    assert node.unmatched == []
+    return [(r.pressed, r.reasons) for r in node.rows if r.name == "Same"]
+
+
+def test_a_twin_that_only_the_later_read_has_keeps_its_reason_to_itself(tmp_path):
+    before, after = listing(["A", "B", "Same"]), listing(["Same", "Same"])
+    assert before.screen_id != after.screen_id
+    found = twin_reasons(tmp_path, before, after, 3, 5)
+    assert found == [(True, ()), (False, ("disabled",))]
+
+
+def test_an_id_that_the_twin_took_over_does_not_carry_its_reason(tmp_path):
+    # e5 is the first "Same" before the scroll and the second one after it, and
+    # both reads have one screen id: only the bounds in the line tell them apart.
+    before = listing(["A", "Same", "Same"])
+    after = moved(listing(["Same", "Same", "B"]), 7)
+    assert before.screen_id == after.screen_id
+    found = twin_reasons(tmp_path, before, after, 3, 5)
+    assert found == [(True, ()), (False, ("disabled",))]
+
+
+def test_a_row_that_only_looks_like_a_twin_without_texts_keeps_its_reason(tmp_path):
+    # An icon without a label, refused before the scroll and pressed after it.
+    # With the texts blanked the labelled icon beside it looks the same.
+    def icons(*labels):
+        return listing_of(
+            [el(n, 2, cls="ImageButton", desc=d, flags=CLICK) for n, d in labels]
+        )
+
+    before, after = icons((3, "Save"), (4, "")), icons((3, ""), (4, "Save"))
+    folder = Folder(tmp_path, record_text=False)
+    for screen in {s.screen_id: s for s in (before, after, LEAF)}.values():
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    number = scroll(folder, before, after)
+    folder.skip(before, 4, "not_visible")
+    tap_after(folder, after, 3, LEAF.screen_id, number)
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ("not_visible",)
 
 
 def test_every_member_keeps_its_own_unmatched_entry(tmp_path):
