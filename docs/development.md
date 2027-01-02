@@ -47,6 +47,20 @@ The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.p
 - Change such a file where it comes from.
 - What only the tests of uicrawl share stands in `conftest.py` at the top of the repository.
 
+## Installed packages
+
+`tests/test_pins.py` also compares each installed package that `uv.lock` takes from a git repository with its locked commit.
+
+- After `uv sync --locked` they agree, also when a tag was moved: uv installs the locked commit.
+- The test fails when the environment is older than the lock, when another installer resolved a moved tag, or when a package was installed from a local folder, such as an editable checkout of uiprobe. Such a package records no commit.
+- A package that is not installed, for example one that is only on `PYTHONPATH`, is not compared. The test is then skipped, and the reason names the package.
+
+An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone, in the environment as it is:
+
+```sh
+uv run --no-sync pytest --noconftest tests/test_pins.py
+```
+
 ## History
 
 The older commits of `src/uicrawl`, `tests` and `docs` come from the uiprobe repository, where uicrawl began.
