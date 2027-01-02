@@ -1,4 +1,4 @@
-# Copied from NekoBend/adbwire, tests/connect_diagnostic.py, commit 13afa2ff69147a1beade9d7d19a9d1162163a61c.
+# Copied from NekoBend/adbwire, tests/connect_diagnostic.py, commit cb1637632f5c11afc2a48fa33b61ee5ca370426a.
 """What the machine looked like when a connect to a fake adb server timed out.
 
 CI has seen rare "cannot connect to the adb server: timed out" failures on a
