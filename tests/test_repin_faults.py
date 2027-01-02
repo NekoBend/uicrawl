@@ -215,6 +215,7 @@ def test_the_crawl_without_faults_sends_inputs(tmp_path, monkeypatch):
     assert any(c.startswith("input swipe ") for c in inputs)  # a tap held 10 ms
     assert any("KEYCODE_BACK" in c for c in inputs)
     assert violations(faults) == []
+    assert faults.story().startswith("no call was to fail, the run made ")
 
 
 @pytest.mark.parametrize(
@@ -232,11 +233,12 @@ def test_an_error_that_no_fault_made_is_in_the_message(
     first call of `method` after the command `after` fails."""
     faults = Faults(1000, "broken")
     original = getattr(AdbClient, method)
-    failed: list[int] = []
+    failed: list[str] = []
 
     def fails_once(client, *args, **kwargs):
         if not failed and (not after or any(e[2] == after for e in faults.log)):
-            failed.append(faults.calls)
+            what = f"{method} {args[1]!r}" if method == "shell" else method
+            failed.append(f"call {faults.calls}, {what}:")
             raise AdbServerUnavailableError("no server", details={"reason": "10060"})
         return original(client, *args, **kwargs)
 
@@ -245,7 +247,7 @@ def test_an_error_that_no_fault_made_is_in_the_message(
     story = faults.story()
     assert "call 1000 was to fail" in story
     assert f"ended with {ended}" in story.replace("'", "")
-    assert f"\ncall {failed[0]}, {method}" in story
+    assert f"\n{failed[0]}\n" in story
     assert "AdbServerUnavailableError: no server" in story
     assert "details: {'reason': '10060'}" in story
 
