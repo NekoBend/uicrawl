@@ -15,12 +15,17 @@ import of a whole module with ``from TOOL import module`` are refused, as the
 names used through them would not be seen.
 
 So that its attributes can be seen, a device keeps the name ``device``. Besides
-``device.name``, it may only be an argument of a call, be compared or indexed, be
-returned (alone or in a tuple), or be assigned as it is to ``device`` or to an
-attribute ``device``. Every other use is refused, also a harmless one: write it
-with a name ``device``. ``getattr(device, "name")`` and ``hasattr`` count as the
-attribute, and need a literal name. What a called function does with its argument,
-and a device that a call returns to another name, are not seen.
+``device.name``, it may only be an argument of a call, be compared, be indexed
+(``device[key]``, not as the key), be returned directly or as a direct element of
+the returned tuple, or be assigned as it is to ``device`` or to an attribute
+``device``. Every other use is refused, also a harmless one: write it with a name
+``device``. ``getattr(device, "name")`` and ``hasattr``, also written with
+``builtins.`` before them, count as the attribute, and need a literal name.
+
+Not seen are: what a called function does with its argument, a device that a call
+returns to another name, and ``getattr`` or ``hasattr`` under another name. The
+function in `OTHER_DEVICES` is left out, as its ``device`` is an entry of a list in
+an error and no device.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ import ast
 import importlib
 from pathlib import Path
 from types import ModuleType
+from typing import TypeGuard
 
 import pytest
 
@@ -231,32 +237,46 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
             )
             if not plain_write:
                 found.add(user.attr)
-        elif isinstance(user, ast.Call) and _name_of(user.func) in _BY_NAME:
+        elif _reads_by_name(user, node):
             name = user.args[1] if len(user.args) > 1 else None
             assert isinstance(name, ast.Constant), f"line {node.lineno}: no literal"
             found.add(str(name.value))
         else:
-            assert _is_allowed(user, above), (
+            assert _is_allowed(node, user, above), (
                 f"line {node.lineno}: this use of a device is not followed"
             )
     return found
 
 
-def _is_allowed(user: ast.AST, above: dict[int, ast.AST]) -> bool:
-    """Whether a device may stand directly in `user` (see the module docstring)."""
-    if isinstance(user, ast.Assign):
-        return all(_is_device(target) for target in user.targets)
-    if isinstance(user, ast.AnnAssign):
-        return _is_device(user.target)
-    if isinstance(user, ast.Tuple):
-        return isinstance(above[id(user)], ast.Return)
-    return isinstance(
-        user, ast.Call | ast.keyword | ast.Compare | ast.Return | ast.Subscript
-    )
+def _reads_by_name(user: ast.AST, device: ast.expr) -> TypeGuard[ast.Call]:
+    """Whether `user` is a ``getattr`` or ``hasattr`` that reads from `device`."""
+    if not (isinstance(user, ast.Call) and user.args and user.args[0] is device):
+        return False
+    called = user.func
+    if isinstance(called, ast.Attribute):
+        of_builtins = isinstance(called.value, ast.Name) and (
+            called.value.id == "builtins"
+        )
+        return of_builtins and called.attr in _BY_NAME
+    return isinstance(called, ast.Name) and called.id in _BY_NAME
 
 
-def _name_of(function: ast.expr) -> str | None:
-    return function.id if isinstance(function, ast.Name) else None
+def _is_allowed(device: ast.expr, user: ast.AST, above: dict[int, ast.AST]) -> bool:
+    """Whether `device` may stand where it does, directly in `user` (see the module
+    docstring)."""
+    match user:
+        case ast.Assign():
+            return all(_is_device(target) for target in user.targets)
+        case ast.AnnAssign():
+            return _is_device(user.target)
+        case ast.Tuple():
+            return isinstance(above[id(user)], ast.Return)
+        case ast.Call():
+            return user.func is not device
+        case ast.Subscript():
+            return user.value is device
+        case _:
+            return isinstance(user, ast.keyword | ast.Compare | ast.Return)
 
 
 def _is_device(node: ast.expr) -> bool:
@@ -329,6 +349,10 @@ def test_the_readers_find_each_form() -> None:
         "    device.mark = 1\n"
         "    device.count += 1\n"
         "    getattr(device, 'key', None)\n"
+        "    builtins.hasattr(device, 'dump')\n"
+        "    getattr(settings, 'serial', device)\n"
+        "    getattr(settings, name, device)\n"
+        "    device[0]\n"
         "    self.device = device\n"
         "    check(device, other=device)\n"
         "    return device, device is None\n"
@@ -339,7 +363,7 @@ def test_the_readers_find_each_form() -> None:
         "uiprobe.model": {"Screen"},
         "adbwire.pin": {"A", "B"},
     }
-    assert device_attributes(source) == {"tap", "pin_epoch", "count", "key"}
+    assert device_attributes(source) == {"tap", "pin_epoch", "count", "key", "dump"}
     assert device_attributes(source, without="f") == set()
 
 
@@ -361,6 +385,9 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "device = device or another",
         "held = [device]",
         "held = {device: 1}",
+        "held[device] = 1",
+        "device()",
+        "device, seconds = device, 5",
         "held += [device]",
         "for other in (device,): pass",
         "with device as other: pass",
@@ -371,7 +398,14 @@ def test_a_use_of_a_device_that_is_not_followed_is_refused(source: str) -> None:
         device_attributes(source)
 
 
-@pytest.mark.parametrize("call", ["getattr(device, name)", "hasattr(device, name)"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        "getattr(device, name)",
+        "hasattr(device, name)",
+        "builtins.getattr(device, name)",
+    ],
+)
 def test_an_attribute_without_a_literal_name_is_refused(call: str) -> None:
     with pytest.raises(AssertionError, match="no literal"):
         device_attributes(call)
