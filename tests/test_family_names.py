@@ -220,7 +220,7 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
     above = {id(c): n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
     found: set[str] = set()
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.expr) and _is_device(node)):
+        if not (isinstance(node, ast.Name | ast.Attribute) and _is_device(node)):
             continue
         if not isinstance(node.ctx, ast.Load):
             continue  # a value is given to a name ``device``
