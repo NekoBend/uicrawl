@@ -22,10 +22,11 @@ the returned tuple, or be assigned as it is to ``device`` or to an attribute
 ``device``. ``getattr(device, "name")`` and ``hasattr``, also written with
 ``builtins.`` before them, count as the attribute, and need a literal name.
 
-Not seen are: what a called function does with its argument, a device that a call
-returns to another name, and ``getattr`` or ``hasattr`` under another name. The
-function in `OTHER_DEVICES` is left out, as its ``device`` is an entry of a list in
-an error and no device.
+Not seen are: what a called function does with its argument; what is read from the
+result of a call, as in ``getattr(session, "device", device).tap``, unless the
+result is first given to a name ``device``; and ``getattr`` or ``hasattr`` under
+another name. The function in `OTHER_DEVICES` is left out, as its ``device`` is an
+entry of a list in an error and no device.
 """
 
 from __future__ import annotations
@@ -355,6 +356,7 @@ def test_the_readers_find_each_form() -> None:
         "    device[0]\n"
         "    self.device = device\n"
         "    check(device, other=device)\n"
+        "    device = getattr(session, 'device', device)\n"
         "    return device, device is None\n"
         "from .device import Own\n"
         "from json import dumps\n"
@@ -391,6 +393,7 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "held += [device]",
         "for other in (device,): pass",
         "with device as other: pass",
+        "def f(device): return (device, 1), None",
     ],
 )
 def test_a_use_of_a_device_that_is_not_followed_is_refused(source: str) -> None:
