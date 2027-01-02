@@ -103,10 +103,10 @@ def installed_commit(name: str) -> str | None:
 
 
 def test_the_installed_packages_are_the_locked_commits() -> None:
-    """The tests run with what the lock names, also where a tag was moved.
+    """Each installed package records the commit that the lock names.
 
     Every package from a repository counts, also one that only the dependencies
-    require. One that is only on the import path is not installed: it has no commit.
+    require. One without metadata, such as a bare source folder, is not compared.
     """
     wrong = {}
     absent = []
