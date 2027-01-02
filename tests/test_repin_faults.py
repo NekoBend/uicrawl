@@ -75,24 +75,26 @@ class Faults:
         # (outcome, method, command, transport id, the pin had failed)
         self.log: list[tuple[str, str, str | None, int | None, bool]] = []
         self.device: Device | None = None
-        # Errors that this class did not make, and what ended the run.
-        self.unplanned: list[tuple[int, Exception]] = []
+        # Errors that this class did not make, with the call that raised each, and
+        # what ended the run.
+        self.unplanned: list[tuple[str, Exception]] = []
         self.ended: Exception | str | None = None
 
     def story(self) -> str:
-        """What a run did that ended before the call that was to fail."""
+        """How the run ended, and each error that was not the planned one."""
         errors = [*self.unplanned]
         ended = self.ended
         if isinstance(ended, Exception) and all(e is not ended for _, e in errors):
-            errors.append((self.calls, ended))
+            errors.append(("the end of the run", ended))
         shown = "".join(
-            f"\nafter call {number}:\n{''.join(traceback.format_exception(error))}"
+            f"\n{where}:\n{''.join(traceback.format_exception(error))}"
             # The client puts the reason of a failed connection in here only.
             f"details: {getattr(error, 'details', None)}"
-            for number, error in errors
+            for where, error in errors
         )
+        plan = "no call" if self.fail_at is None else f"call {self.fail_at}"
         return (
-            f"call {self.fail_at} was to fail, the run made {self.calls} "
+            f"{plan} was to fail, the run made {self.calls} calls "
             f"and ended with {ended!r}{shown or '; no error was seen'}"
         )
 
@@ -101,7 +103,8 @@ class Faults:
             try:
                 return original(client, *args, **kwargs)
             except Exception as error:
-                self.unplanned.append((self.calls, error))
+                what = f"{name} {args[1]!r}" if name != "devices" else name
+                self.unplanned.append((f"call {self.calls}, {what}", error))
                 raise
 
         def call(client: AdbClient, *args: object, **kwargs: object) -> object:
@@ -214,25 +217,37 @@ def test_the_crawl_without_faults_sends_inputs(tmp_path, monkeypatch):
     assert violations(faults) == []
 
 
-@pytest.mark.parametrize("at", [1, 30])
-def test_a_run_that_ends_too_early_tells_why(tmp_path, monkeypatch, at):
-    """An error that no fault made, such as a connection that timed out, is in the
-    message of the failed check, wherever in the run it came."""
+@pytest.mark.parametrize(
+    ("method", "after", "ended"),
+    [
+        ("devices", "", "AdbServerUnavailableError"),  # before the device is made
+        ("shell", "dumpsys input_method", "AdbServerUnavailableError"),
+        ("shell", "wm size", "max_actions"),  # the crawl handles it and goes on
+    ],
+)
+def test_an_error_that_no_fault_made_is_in_the_message(
+    tmp_path, monkeypatch, method, after, ended
+):
+    """Such as a connection that timed out, also when the crawl handled it. The
+    first call of `method` after the command `after` fails."""
     faults = Faults(1000, "broken")
-    original = AdbClient.shell if at > 1 else AdbClient.devices
-    name = original.__name__
+    original = getattr(AdbClient, method)
+    failed: list[int] = []
 
-    def failing(client, *args, **kwargs):
-        if faults.calls >= at:
+    def fails_once(client, *args, **kwargs):
+        if not failed and (not after or any(e[2] == after for e in faults.log)):
+            failed.append(faults.calls)
             raise AdbServerUnavailableError("no server", details={"reason": "10060"})
         return original(client, *args, **kwargs)
 
-    monkeypatch.setattr(AdbClient, name, failing)
+    monkeypatch.setattr(AdbClient, method, fails_once)
     crawl_with(tmp_path, monkeypatch, faults, "early")
-    assert faults.failed_at is None
-    assert "call 1000 was to fail" in faults.story()
-    assert "AdbServerUnavailableError: no server" in faults.story()
-    assert "details: {'reason': '10060'}" in faults.story()
+    story = faults.story()
+    assert "call 1000 was to fail" in story
+    assert f"ended with {ended}" in story.replace("'", "")
+    assert f"\ncall {failed[0]}, {method}" in story
+    assert "AdbServerUnavailableError: no server" in story
+    assert "details: {'reason': '10060'}" in story
 
 
 @pytest.mark.parametrize("swap", [False, True], ids=["same", "swapped"])
