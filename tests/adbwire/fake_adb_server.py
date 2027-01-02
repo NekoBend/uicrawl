@@ -1,4 +1,4 @@
-# Copied from NekoBend/adbwire, tests/fake_adb_server.py, commit 13afa2ff69147a1beade9d7d19a9d1162163a61c.
+# Copied from NekoBend/adbwire, tests/fake_adb_server.py, commit cb1637632f5c11afc2a48fa33b61ee5ca370426a.
 """A scripted adb server for tests.
 
 It speaks the part of the adb server protocol that adbwire uses, on a loopback
