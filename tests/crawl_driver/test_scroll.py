@@ -15,6 +15,7 @@ from tests.fake_device import (
     El,
     FakeAndroid,
     _full_component,
+    _hex,
     assert_input_kinds,
     assert_inputs_only_in,
     assert_no_long_press,
@@ -407,26 +408,40 @@ def test_a_popup_of_the_apps_own_uid_over_the_point_refuses_the_scroll_not_the_t
     ("owner", "goes"), [(SHOP, True), (OVERLAY, False)], ids=["own_uid", "other_uid"]
 )
 def test_a_popup_with_the_focused_windows_title_is_told_apart_by_its_uid_only(
-    tmp_path, device, android, clock, owner, goes
+    tmp_path, device, android, clock, monkeypatch, owner, goes
 ):
     # The limit that docs/safety.md names under "Which window takes the press":
     # two windows that pass the ownership test and have the same title look the
     # same, so the wheel goes. With another uid the same title does not help.
     title = _full_component(android.screens["main"].component)
-    android.overlays.append((title, owner, (140, 340, 180, 360)))
+    x, y = POINT
+    android.overlays.append((title, owner, (x - 20, y - 10, x + 20, y + 10)))
+    dumped = android._dumpsys_input
+
+    def own_hash() -> str:
+        # The fake makes the hash from the title; a device gives each window its
+        # own. The popup's row stands above the focused window's.
+        return dumped().replace(_hex(title), "7f3a7f3", 1)
+
+    monkeypatch.setattr(android, "_dumpsys_input", own_hash)
+    assert own_hash().count("7f3a7f3") == 1
     out = tmp_path / "run"
     run(device, clock, out, limits=ALL)
-    refused = [r for r in not_sent(out) if r["reason"] == "covered_by_other"]
+    sent = {r["action_id"] for r in scrolls(out)}
+    assert sent
+    refused = [r for r in not_sent(out) if r["action_id"] in sent]
     if goes:
-        assert len(wheels(android)) == 3
-        assert not not_sent(out)
+        assert wheels(android)
+        assert not refused
         return
     assert wheels(android) == []
-    assert len(refused) == 3
-    assert refused[0]["details"] == {
-        "window": title,
-        "owner_uid": android.uid_of(OVERLAY),
-    }
+    assert {r["action_id"] for r in refused} == sent
+    for record in refused:
+        assert record["reason"] == "covered_by_other"
+        assert record["details"] == {
+            "window": title,
+            "owner_uid": android.uid_of(OVERLAY),
+        }
 
 
 def test_the_scroll_goes_when_the_window_at_the_point_is_the_focused_one(
