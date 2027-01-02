@@ -193,7 +193,7 @@ The uid is read again right before each tap's window read. When the output gives
 On a rotated display every tap is refused (`cover_unknown`, `rotation`), so an app in landscape cannot be crawled yet. Three sources can say that the display is rotated, and each one refuses:
 
 - the `rotation` attribute of the gate's own `uiautomator dump` (other than 0, read with no extra request);
-- display 0's part of the window list of `dumpsys input`: a transform that it prints for the display, or a transform or an orientation in a row of a window. In the form of API 33 to 36 the display's `logicalSize=` and its transform must both be there; one that is missing refuses too. What the list says of another display does not count here, except a number that is too long (see [below](#when-the-window-cannot-be-told));
+- display 0's part of the window list of `dumpsys input`: a transform that it prints for the display, or a transform or an orientation in a row of a window. In the form of API 33 to 36, whose rows have `inputConfig=`, the display's `logicalSize=` and its transform must both be there; one that is missing refuses too. What the list says of another display does not count here, except a number that is too long (see [below](#when-the-window-cannot-be-told));
 - the orientation in the input reader's `Viewport` lines of display 0 in the same `dumpsys input`. They must all be of a known form, say 0 and have a logical frame equal to the physical frame (a display that is not scaled or moved). A display whose orientation cannot be read is treated as rotated: these lines were seen on emulators at API 24 to 36, and where they are missing every tap is refused.
 
 ### When the window cannot be told
@@ -211,7 +211,7 @@ Anything that cannot be told refuses the tap too: the end line's `reason` is `co
 | `target_uid` | the app's uid could not be read, at the start or right before the window, or it changed, or the focused window has another owner uid; the window at the point is then not read |
 | `target_user` | a read of the focused window gives another Android user than user 0, or does not show that it is user 0 (its record and its owner uid disagree); the window at the point is then not read |
 
-`line_format` stands for these, among others (`details.rule` has the exact one, unless an override of `window_at` returned the bare reason):
+`line_format` stands for these, among others (`details.rule` has the exact one, see "Finding the cause"):
 
 - a line in the list of no known form, a field twice in a line, or a field whose value is followed by more text before the next field;
 - a flag name that is not known in a row of display 0 (rows of another display's list may name unknown `inputConfig=` flags; see the limits under [What the checks cover](#what-the-checks-cover-and-what-they-cannot));
@@ -220,7 +220,7 @@ Anything that cannot be told refuses the tap too: the end line's `reason` is `co
 
 A number with more digits than Python converts (4300 by default) is never taken as 0 or as a match. A rotation or orientation that the check reads in a window list (another display's included), or a `Viewport` line's display number, then refuses the tap (`rotation`), and such a number in the `Shared users:` section of `dumpsys package` makes the app's uid unreadable (`target_uid`).
 
-**Finding the cause.** When the window list or the `Viewport` lines refused, `details.rule` names the check, as listed in [Diagnosing the tap window check](https://github.com/NekoBend/uiprobe/blob/main/docs/commands.md#diagnosing-the-tap-window-check), and `CrawlResult.cover_rule` holds that of the first `cover_unknown`. `uiprobe diagnose tap-window` and `Device.diagnose_tap_window()` tell it for a device without printing device values. Pass `Device.diagnose_tap_window(owned=...)` the same kind of test as `window_at`'s `owned`, as `uiprobe diagnose tap-window --package PKG` passes the crawl's own, to have `samsungFlags=0x1` read on the app's own windows.
+**Finding the cause.** When the window list or the `Viewport` lines refused, `details.rule` names the check, as listed in [Diagnosing the tap window check](https://github.com/NekoBend/uiprobe/blob/main/docs/commands.md#diagnosing-the-tap-window-check), and `CrawlResult.cover_rule` holds that of the first `cover_unknown`. An override of `window_at` that returns the bare reason gives no rule: `details.rule` is then not there, and `cover_rule` is `None` when it was the first. `uiprobe diagnose tap-window` and `Device.diagnose_tap_window()` tell it for a device without printing device values. Pass `Device.diagnose_tap_window(owned=...)` the same kind of test as `window_at`'s `owned`, as `uiprobe diagnose tap-window --package PKG` passes the crawl's own, to have `samsungFlags=0x1` read on the app's own windows.
 
 ## A crawl on several displays
 
