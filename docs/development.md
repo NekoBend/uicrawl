@@ -49,19 +49,19 @@ The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.p
 
 ## Installed packages
 
-`tests/test_pins.py` also compares the packages that `uv.lock` takes from a git repository with what is installed. It reads the commit that the installer recorded in `direct_url.json`, not the code that is imported.
+`tests/test_pins.py` also compares the packages that `uv.lock` takes from a git repository with what is installed. It reads the commit that the installer recorded (`vcs_info.commit_id` in `direct_url.json`), not the code that is imported.
 
 - It fails when an installed package records another commit than the lock, or none. That can be an environment from before the lock changed, a tag that was moved and that another installer resolved, or an install from a local folder, such as an editable checkout of uiprobe, which records no commit.
-- After `uv sync --locked` the commits agree, also when a tag was moved: uv installs the locked commit.
-- A package without installed metadata, for example one that is only on `PYTHONPATH`, is not compared. When all the others agree, the test is skipped and the reason names the package.
+- After `uv sync --locked` the commits in the project's environment agree, also when a tag was moved: uv installs the locked commit.
+- A package is not compared when Python finds no metadata of it, for example when only its source folder is on `PYTHONPATH`. (A `*.egg-info` folder there counts as metadata, without a commit.) When all the others agree, the test is skipped and the reason names the package.
 
-An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone, with the `python` of the environment in question:
+An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone. Start it at the top of the repository, with the `python` of the environment in question; that environment needs pytest and nothing else:
 
 ```sh
-python -m pytest --noconftest -rs tests/test_pins.py::test_the_installed_packages_are_the_locked_commits
+python -m pytest -o addopts= --noconftest -rs tests/test_pins.py::test_the_installed_packages_are_the_locked_commits
 ```
 
-`uv run` without `--no-sync` would first bring the project's environment back to the lock.
+Plain `uv run` would hide a difference: it may update `uv.lock`, and it syncs the project's environment, before pytest starts. `--no-sync` leaves out both.
 
 ## History
 
