@@ -82,8 +82,9 @@ class CrawlResult:
     reconnect not), and ``unreadable_relaunches`` 1 when the device answered
     its start; both 0 with the default ``"stop"``. A run that restarted the
     app so ends with ``unreadable_restarted``. ``failed_dumps`` names the
-    kinds of the failed dumps since a screen was last read (``ids``,
-    ``malformed``, ``missing``, ``timeout``), sorted; empty when the last read
+    kinds of the failed dumps since a screen was last read, sorted: ``folder``
+    (the folder for the dump could not be made on the device), ``ids``,
+    ``malformed``, ``missing`` and ``timeout``; empty when the last read
     worked. ``needs_person`` says in words why the run needs a person before a
     new run can start (``keyboard_stuck``, ``relaunch_limit``,
     ``dump_failed_repeatedly`` and ``not_sent``; ``summary.txt`` has it as a

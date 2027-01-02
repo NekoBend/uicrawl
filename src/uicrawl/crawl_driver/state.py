@@ -155,7 +155,8 @@ class _RunState:
         # Whether the last failed dump may count as clean (not a timeout).
         self.dump_clean = True
         # The kinds of the failed dumps since a screen was last read
-        # (``missing``, ``ids``, ``timeout``, ``malformed``), for the hint.
+        # (``folder``, ``missing``, ``ids``, ``timeout``, ``malformed``), for the
+        # hint.
         self.failed_dumps: set[str] = set()
         # Whether the screen of the recovery relaunch in `send` was counted.
         self.recovery_counted = False

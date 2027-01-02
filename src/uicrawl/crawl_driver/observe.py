@@ -5,7 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from uicrawl.crawl import Observation, Scroll, Tap, _ids_unique
-from uicrawl.crawl_driver.constants import INTERRUPTED, NOT_SENT_RECONNECTED
+from uicrawl.crawl_driver.constants import (
+    INTERRUPTED,
+    NO_DUMP_FOLDER,
+    NOT_SENT_RECONNECTED,
+)
 from uicrawl.crawl_driver.helpers import (
     _Ended,
     _hide_password_notes,
@@ -25,9 +29,12 @@ if TYPE_CHECKING:
 
 
 def _failure_kind(error: DumpError) -> str:
-    """What kind of failed dump `error` is, for the stop hint: ``missing`` (no
-    dump came out), ``timeout`` or ``malformed`` (an XML the parser refused)."""
+    """What kind of failed dump `error` is, for the stop hint: ``folder`` (the
+    folder for the dump could not be made), ``missing`` (no dump came out for
+    another reason), ``timeout`` or ``malformed`` (an XML the parser refused)."""
     if isinstance(error, _NoDumpError):
+        if error.message.startswith(NO_DUMP_FOLDER):
+            return "folder"
         return "missing"
     if error.details.get("reason") == "timeout":
         return "timeout"
