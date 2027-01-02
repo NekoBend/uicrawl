@@ -17,14 +17,15 @@ names used through them would not be seen.
 So that its attributes can be seen, a device keeps the name ``device``. Besides
 ``device.name``, it may only be an argument of a call, be compared, be indexed
 (``device[key]``, not as the key), be returned directly or as a direct element of
-the returned tuple, or be assigned as it is to ``device`` or to an attribute
-``device``. Every other use is refused, also a harmless one: write it with a name
-``device``. ``getattr(device, "name")`` and ``hasattr``, also written with
+the returned tuple, or be assigned as it is, in a statement of its own, to
+``device`` or to an attribute ``device``. Every other use is refused, also a
+harmless one: write it with a name ``device``. So is ``(device := ...)``, whatever
+is given to the name. ``getattr(device, "name")`` and ``hasattr``, also written with
 ``builtins.`` before them, count as the attribute, and need a literal name.
 
 Not seen are: what a called function does with its argument; what is read from the
-result of a call, as in ``getattr(session, "device", device).tap``, unless the
-result is first given to a name ``device``; and ``getattr`` or ``hasattr`` under
+result of a call, as in ``getattr(session, "device", device).tap`` (it is seen after
+``device = getattr(...)`` as ``device.tap``); and ``getattr`` or ``hasattr`` under
 another name. The function in `OTHER_DEVICES` is left out, as its ``device`` is an
 entry of a list in an error and no device.
 """
@@ -229,6 +230,9 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Name | ast.Attribute) and _is_device(node)):
             continue
+        assert not isinstance(above[id(node)], ast.NamedExpr), (
+            f"line {node.lineno}: this use of a device is not followed"
+        )
         if not isinstance(node.ctx, ast.Load):
             continue  # a value is given to a name ``device``
         user = above[id(node)]
@@ -369,6 +373,12 @@ def test_the_readers_find_each_form() -> None:
     assert device_attributes(source, without="f") == set()
 
 
+def test_the_result_of_a_call_is_seen_once_it_is_named_device() -> None:
+    made = "getattr(session, 'device', device)"
+    assert device_attributes(f"{made}.tap") == set()
+    assert device_attributes(f"device = {made}\ndevice.tap") == {"tap"}
+
+
 @pytest.mark.parametrize("source", ["import uiprobe.model", "from uidrive import *"])
 def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
     with pytest.raises(AssertionError):
@@ -382,6 +392,8 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "other = self.device",
         "other: Device = device",
         "print(other := device)",
+        "print((device := make()).tap)",
+        "print(device := session.device)",
         "other, seconds = device, 5",
         "other = device if device is not None else another",
         "device = device or another",
