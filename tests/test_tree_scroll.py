@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -1331,6 +1332,11 @@ def moved(screen, by):
     )
 
 
+def later(screen):
+    """The screen as a read one second after the others."""
+    return replace(screen, captured_at=screen.captured_at + timedelta(seconds=1))
+
+
 def twin_reasons(tmp_path, before, after, pressed, refused):
     """The rows named "Same" after a scroll from `before` to `after`, with a tap on
     element `pressed` and a line on element `refused` of the second read."""
@@ -1373,9 +1379,10 @@ def test_a_row_that_only_looks_like_a_twin_without_texts_keeps_its_reason(tmp_pa
             [el(n, 2, cls="ImageButton", desc=d, flags=CLICK) for n, d in labels]
         )
 
-    before, after = icons((3, "Save"), (4, "")), icons((3, ""), (4, "Save"))
+    before, after = icons((3, "Save"), (4, "")), later(icons((3, ""), (4, "Save")))
     folder = Folder(tmp_path, record_text=False)
-    for screen in {s.screen_id: s for s in (before, after, LEAF)}.values():
+    assert before.screen_id == after.screen_id
+    for screen in (before, LEAF):
         folder.screen(screen)
     folder.start("launch")
     folder.end(before.screen_id)
@@ -1385,6 +1392,63 @@ def test_a_row_that_only_looks_like_a_twin_without_texts_keeps_its_reason(tmp_pa
     folder.finish()
     node = read_tree(folder.path).screens[before.screen_id]
     [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ("not_visible",)
+
+
+def test_the_two_files_of_one_read_tell_the_twin_without_texts(tmp_path):
+    # the first read of a new screen id after a scroll is written twice
+    def icons(count):
+        return listing_of(
+            [el(n, 2, cls="ImageButton", flags=CLICK) for n in range(3, 3 + count)]
+        )
+
+    before, after = icons(3), later(icons(2))
+    assert before.screen_id != after.screen_id
+    folder = Folder(tmp_path, record_text=False)
+    for screen in (before, after, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    number = scroll(folder, before, after)
+    tap_after(folder, after, 3, LEAF.screen_id, number)
+    folder.skip(after, 4, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    [row] = [r for r in node.rows if r.pressed]
+    assert row.reasons == ()
+
+
+def test_a_row_that_took_the_place_of_another_keeps_its_own_reason(tmp_path):
+    # The label is on a child, so the row at e5 is the same by class and bounds.
+    before = listing(["Display", "Privacy"])
+    after = later(listing(["Privacy", "Display"]))
+    assert before.screen_id == after.screen_id
+    folder = Folder(tmp_path)
+    for screen in (before, LEAF):
+        folder.screen(screen)
+    folder.start("launch")
+    folder.end(before.screen_id)
+    folder.tap(before, 3, LEAF.screen_id)
+    folder.skip(after, 5, "disabled")
+    folder.finish()
+    node = read_tree(folder.path).screens[before.screen_id]
+    found = {r.name: r.reasons for r in node.rows if r.kind == "row"}
+    assert found == {"Display": ("disabled",), "Privacy": ()}
+
+
+def test_a_fuller_row_at_the_place_of_a_twin_has_only_its_own_reason(tmp_path):
+    folder, first, after, first_rows, after_rows, number = cut_off_run(
+        tmp_path,
+        above=(("Open",), 300, 500),
+        early=(("Open",), 2300, BOTTOM),
+        late=((("Open", "On"), 300, 500), (("D",), 600, 900)),
+    )
+    folder.skip(first, first_rows[0], "disabled")
+    folder.skip(first, first_rows[1], "not_visible")
+    tap_after(folder, after, after_rows[0], LEAF.screen_id, number)
+    folder.finish()
+    [row] = [r for r in shelf_rows(folder, first) if r.pressed]
+    assert row.texts == ("Open", "On")
     assert row.reasons == ("not_visible",)
 
 
@@ -1631,15 +1695,16 @@ def shelf(
 def cut_off_run(
     tmp_path,
     *,
+    above=(("A",), 200, 400),
     early=(("Cut",), 2300, BOTTOM),
     late=((("Cut", "On"), 300, 500), (("D",), 600, 900)),
     first_list=None,
     after_list=None,
 ):
-    """A list whose last row is `early`; after a scroll the same row shows its
+    """A list of the rows `above` and `early`; after a scroll the same row shows its
     title and its summary, higher up in the list (`late` are the rows then)."""
     folder = Folder(tmp_path)
-    first, first_rows = shelf([(("A",), 200, 400), early], **(first_list or {}))
+    first, first_rows = shelf([above, early], **(first_list or {}))
     after, after_rows = shelf(list(late), **(after_list or {}))
     assert first.screen_id != after.screen_id  # the summary is one element more
     for screen in (first, after, LEAF):

@@ -24,6 +24,7 @@ row that the earlier reads of the screen already listed is the one switch
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -444,6 +445,16 @@ class _Reader:
         return None
 
 
+def _captured_at(value: object) -> datetime:
+    """The time a screen file gives, or `_EPOCH` when it gives none."""
+    if isinstance(value, str):
+        with contextlib.suppress(ValueError):
+            found = datetime.fromisoformat(value)
+            if found.tzinfo is not None:
+                return found
+    return _EPOCH
+
+
 def _parse_screen(data: object) -> tuple[Screen, str, str | None]:
     if not isinstance(data, dict):
         raise TypeError
@@ -493,7 +504,7 @@ def _parse_screen(data: object) -> tuple[Screen, str, str | None]:
         raise ValueError
     screen = Screen(
         serial="",
-        captured_at=_EPOCH,
+        captured_at=_captured_at(data.get("captured_at")),
         package=package,
         activity=activity,
         api_level=None,
@@ -1956,9 +1967,11 @@ class _Twins:
     A line names its element by id, and a later read can give that id to another
     element. So a line is about a twin only when the element it recorded (its id,
     class, resource id, bounds and texts) is found in a read that also holds the
-    row, as another element, and is the row's own in no read. Any other line counts
-    for the row. Without the texts a row is not followed from read to read, so a
-    line also counts when its element is found in a read not known to hold the row."""
+    row, as another element, and is the row's own in no read. An element is found
+    only under the fingerprint of the line, unless a blanked text changed it. Any
+    other line counts for the row. Without the texts a row is not followed from
+    read to read, so a line also counts when its element is found in a read not
+    known to hold the row."""
 
     def __init__(
         self,
@@ -1976,6 +1989,8 @@ class _Twins:
         for key, screen in views:
             found = self._reads.setdefault(owners.get(key) or owners[None] or "", [])
             found.append((key, {e.id: e for e in screen.elements}))
+        self._prints = {key: _Prints(screen) for key, screen in views}
+        self._known: dict[tuple[int | None, str], str | None] = {}
         # by the id() of a pressed row, where it was seen: read -> its element ids
         self._places: dict[int, dict[int | None, set[str]]] = {
             id(row): {row.view_key: {row.element_id}} for row in rows if row.pressed
@@ -1987,6 +2002,13 @@ class _Twins:
         for old, kept in reversed(replaced):
             if id(kept) in self._places:
                 self._places[id(old)] = self._places[id(kept)]
+        # One read can be in two files: a screen's own and that of the scroll that
+        # led to it. A row of one is at the same place in the other.
+        copies = _copies(views)
+        for places in self._places.values():
+            for key, seen in [*places.items()]:
+                for other in copies.get(key, ()):
+                    places.setdefault(other, set()).update(seen)
 
     def without(
         self,
@@ -2005,32 +2027,83 @@ class _Twins:
             reason
             for sid in ids
             for element, listed in skips.lines.get(sid, {}).get(fingerprint, ())
-            if not self._is_twin(element, sid, places)
+            if self._about(element, sid, places, fingerprint) is not False
             for reason in listed
         }
         return tuple(reason for reason in reasons if reason in own)
 
-    def _is_twin(
+    def named(self, row: Row, skips: _Skips, sid: str) -> tuple[str, ...]:
+        """The reasons of the lines of `sid` that name a pressed row's own element,
+        whatever their fingerprint (blanked texts changed the one of the row)."""
+        places = self._places.get(id(row), {})
+        return tuple(
+            reason
+            for fingerprint, lines in skips.lines.get(sid, {}).items()
+            for element, listed in lines
+            if places and self._about(element, sid, places, fingerprint)
+            for reason in listed
+        )
+
+    def _about(
         self,
         recorded: dict[str, object],
         sid: str,
         places: dict[int | None, set[str]],
-    ) -> bool:
-        twin = False
+        fingerprint: str,
+    ) -> bool | None:
+        """Whether a line is about the row (True) or its twin (False); None when
+        the records do not tell."""
         ident = recorded.get("id")
+        if not isinstance(ident, str):
+            return None
+        about: bool | None = None
+        elsewhere = False
         for key, by_id in self._reads.get(sid, ()):
-            element = by_id.get(ident) if isinstance(ident, str) else None
-            if element is None or not _same_element(
-                recorded, element, texts=self._texts
+            element = by_id.get(ident)
+            if (
+                element is None
+                or not _same_element(recorded, element, texts=self._texts)
+                or self._print_of(key, element) not in (fingerprint, None)
             ):
                 continue
-            if key in places:
-                if element.id in places[key]:
-                    return False
-                twin = True
-            elif not self._texts:
-                return False  # the row itself, perhaps, as that read had it
-        return twin
+            if key not in places:
+                elsewhere = True
+            elif ident in places[key]:
+                return True
+            else:
+                about = False
+        # without the texts the other read may have had the row itself there
+        return None if elsewhere and not self._texts else about
+
+    def _print_of(self, key: int | None, element: Element) -> str | None:
+        """The element's fingerprint in a read, computed once; None when a text
+        that went into it is not in the records."""
+        if not self._texts:
+            return None
+        if (key, element.id) not in self._known:
+            prints = self._prints[key]
+            parts = (element, *prints.descendants(element))
+            self._known[key, element.id] = (
+                None
+                if any("password" in e.flags for e in parts)
+                else prints.of(element)
+            )
+        return self._known[key, element.id]
+
+
+def _copies(views: list[_View]) -> dict[int | None, list[int | None]]:
+    """For each read, the other files that hold the very same read: the same time
+    and the same elements."""
+    groups: dict[datetime, list[_View]] = {}
+    for key, screen in views:
+        if screen.captured_at != _EPOCH:
+            groups.setdefault(screen.captured_at, []).append((key, screen))
+    return {
+        key: [k for k, other in group if k != key and other.elements == screen.elements]
+        for group in groups.values()
+        if len(group) > 1
+        for key, screen in group
+    }
 
 
 def _match_skips(
@@ -2086,6 +2159,11 @@ def _match_skips(
         if fp in by_fp:
             row.reasons = twins.without(row, by_fp[fp], skips, ids, fp)
             seen.add(fp)
+        if blanked:
+            # the fingerprint can have found the lines of another element alone
+            row.reasons = tuple(
+                dict.fromkeys((*row.reasons, *twins.named(row, skips, ids[0])))
+            )
     return seen
 
 
