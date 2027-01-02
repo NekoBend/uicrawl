@@ -12,7 +12,8 @@ jobs:
   check:
     name: check (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 20 }}
+    # The limit of the test step and 20 minutes for the other steps.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 65 || 35 }}
     strategy:
       fail-fast: false
       matrix:
