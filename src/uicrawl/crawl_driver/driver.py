@@ -220,8 +220,9 @@ def crawl(
 
     Every action passes the gate described in the module docstring right
     before it is sent; a tap is reported to the engine with
-    `CrawlEngine.tap_sent` only after it was sent. The device's transport is
-    pinned before the emulator check, so only the checked device receives
+    `CrawlEngine.tap_sent` only after it was sent. What the gate reads and
+    checks for each action is in the table in docs/python.md. The device's
+    transport is pinned before the emulator check, so only the checked device receives
     anything. `settle` is the pause in seconds after a tap or BACK; it ends
     early at the time limit or when `stop` returns True. `stop` is called
     between actions, in the gate and during the pause; when it returns True
