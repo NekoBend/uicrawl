@@ -39,6 +39,8 @@ jobs:
       - id: tests
         # With a free-threaded build a failed test is a warning, and the job passes.
         continue-on-error: ${{ matrix.free-threaded || false }}
+        # Less than the limit of the job, which would fail the job all the same.
+        timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 15 }}
         run: uv run --locked pytest -q
       - if: steps.tests.outcome == 'failure'
         run: echo "::warning title=Tests failed::Python ${{ matrix.python-version }} on ${{ matrix.os }}"
