@@ -12,11 +12,13 @@ The source is read with ast: each ``from TOOL.module import name``, also inside
 a function or for type checking only, and each attribute of a variable or an
 attribute called ``device``. ``import TOOL``, ``from TOOL import *`` and the
 import of a whole module with ``from TOOL import module`` are refused, as the
-names used through them would not be seen. So are an assignment that gives a
-device another name, also as part of a tuple, a collection or a condition, and a
-plain ``getattr(device, name)`` or ``hasattr`` whose name is no literal. Not seen:
-a device that gets another name in any other way (a parameter, a loop, a ``with``,
-the result of a call such as ``Device()``), and ``getattr`` called by another name.
+names used through them would not be seen. So are an assignment (``=``, ``+=``,
+``:=``) to another name whose value is a device, or a tuple, list, set or dict
+written out with a device in it, also as one case of ``if`` ... ``else``, ``and``
+or ``or``; and a plain ``getattr(device, name)`` or ``hasattr`` whose name is no
+literal. Every other way to give a device another name is not seen: a parameter, a
+loop, a ``with``, the result of a call such as ``Device()`` or ``list``, an
+unpacking with ``*``, a comprehension, and ``getattr`` under another name.
 """
 
 from __future__ import annotations
@@ -224,28 +226,38 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
                 name = node.args[1] if len(node.args) > 1 else None
                 assert isinstance(name, ast.Constant), f"line {node.lineno}: no literal"
                 found.add(str(name.value))
-        elif isinstance(node, ast.Assign | ast.AnnAssign | ast.NamedExpr):
+        elif isinstance(
+            node, ast.Assign | ast.AnnAssign | ast.AugAssign | ast.NamedExpr
+        ):
             to = node.targets if isinstance(node, ast.Assign) else [node.target]
-            same = node.value is not None and _is_device(node.value)
-            same = same and all(_is_device(t) for t in to)
-            assert same or not _may_be_device(node.value), (
+            kept = all(_is_device(t) for t in to) and not _holds_device(node.value)
+            assert kept or not _may_be_device(node.value), (
                 f"line {node.lineno}: a device under another name is not followed"
             )
     return found
 
 
 def _may_be_device(node: ast.expr | None) -> bool:
-    """Whether a value is a device, holds one, or is one in some case: looked for
-    in tuples, lists, sets, dicts, ``if`` expressions and ``and`` and ``or``."""
-    if node is None:
-        return False
-    if isinstance(node, ast.Tuple | ast.List | ast.Set):
-        return any(_may_be_device(e) for e in node.elts)
-    if isinstance(node, ast.Dict | ast.BoolOp):
+    """Whether a value is a device, in some case at least, or holds one."""
+    if isinstance(node, ast.BoolOp):
         return any(_may_be_device(v) for v in node.values)
     if isinstance(node, ast.IfExp):
         return _may_be_device(node.body) or _may_be_device(node.orelse)
-    return _is_device(node)
+    return node is not None and (_is_device(node) or _holds_device(node))
+
+
+def _holds_device(node: ast.expr | None) -> bool:
+    """Whether a value is, in some case, a tuple, a list, a set or a dict (its keys
+    count too) written out with a device in it."""
+    if isinstance(node, ast.BoolOp):
+        return any(_holds_device(v) for v in node.values)
+    if isinstance(node, ast.IfExp):
+        return _holds_device(node.body) or _holds_device(node.orelse)
+    if isinstance(node, ast.Tuple | ast.List | ast.Set):
+        return any(_may_be_device(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return any(_may_be_device(e) for e in (*node.keys, *node.values))
+    return False
 
 
 def _is_device(node: ast.expr) -> bool:
@@ -319,6 +331,7 @@ def test_the_readers_find_each_form() -> None:
         "    device.count += 1\n"
         "    getattr(device, 'key', None)\n"
         "    self.device = device\n"
+        "    self.device = device if device is not None else Device()\n"
         "from .device import Own\n"
         "from json import dumps\n"
     )
@@ -347,6 +360,9 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "other = device if device is not None else another",
         "other = self.device or another",
         "held = {'one': [device]}",
+        "held = {device: 1}",
+        "held += [device]",
+        "device = (device, 1)",
         "getattr(device, name)",
     ],
 )
