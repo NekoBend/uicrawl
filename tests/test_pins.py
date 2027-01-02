@@ -110,6 +110,7 @@ def test_the_installed_packages_are_the_locked_commits() -> None:
     """
     wrong = {}
     absent = []
+    compared = 0
     for name, package in locked().items():
         if "git" not in package["source"]:
             continue
@@ -119,11 +120,13 @@ def test_the_installed_packages_are_the_locked_commits() -> None:
         except PackageNotFoundError:
             absent.append(name)
             continue
+        compared += 1
         if found != commit:
             wrong[name] = {"locked": commit, "installed": found}
     assert not wrong
     if absent:
-        pytest.skip(f"the others are right; not installed: {', '.join(absent)}")
+        names = ", ".join(absent)
+        pytest.skip(f"{compared} compared and right; not installed: {names}")
 
 
 def test_every_copy_is_from_a_required_commit() -> None:
