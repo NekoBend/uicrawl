@@ -12,13 +12,15 @@ The source is read with ast: each ``from TOOL.module import name``, also inside
 a function or for type checking only, and each attribute of a variable or an
 attribute called ``device``. ``import TOOL``, ``from TOOL import *`` and the
 import of a whole module with ``from TOOL import module`` are refused, as the
-names used through them would not be seen. So are an assignment (``=``, ``+=``,
-``:=``) to another name whose value is a device, or a tuple, list, set or dict
-written out with a device in it, also as one case of ``if`` ... ``else``, ``and``
-or ``or``; and a plain ``getattr(device, name)`` or ``hasattr`` whose name is no
-literal. Every other way to give a device another name is not seen: a parameter, a
-loop, a ``with``, the result of a call such as ``Device()`` or ``list``, an
-unpacking with ``*``, a comprehension, and ``getattr`` under another name.
+names used through them would not be seen.
+
+So that its attributes can be seen, a device keeps the name ``device``. Besides
+``device.name``, it may only be an argument of a call, be compared or indexed, be
+returned (alone or in a tuple), or be assigned as it is to ``device`` or to an
+attribute ``device``. Every other use is refused, also a harmless one: write it
+with a name ``device``. ``getattr(device, "name")`` and ``hasattr`` count as the
+attribute, and need a literal name. What a called function does with its argument,
+and a device that a call returns to another name, are not seen.
 """
 
 from __future__ import annotations
@@ -215,49 +217,46 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
         kept = [n for n in tree.body if getattr(n, "name", None) != without]
         assert len(kept) == len(tree.body) - 1, f"no function {without}"
         tree.body = kept
-    added = {id(n.target) for n in ast.walk(tree) if isinstance(n, ast.AugAssign)}
+    above = {id(c): n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and _is_device(node.value):
-            if isinstance(node.ctx, ast.Load) or id(node) in added:
-                found.add(node.attr)
-        elif isinstance(node, ast.Call) and node.args and _is_device(node.args[0]):
-            if isinstance(node.func, ast.Name) and node.func.id in _BY_NAME:
-                name = node.args[1] if len(node.args) > 1 else None
-                assert isinstance(name, ast.Constant), f"line {node.lineno}: no literal"
-                found.add(str(name.value))
-        elif isinstance(
-            node, ast.Assign | ast.AnnAssign | ast.AugAssign | ast.NamedExpr
-        ):
-            to = node.targets if isinstance(node, ast.Assign) else [node.target]
-            kept = all(_is_device(t) for t in to) and not _holds_device(node.value)
-            assert kept or not _may_be_device(node.value), (
-                f"line {node.lineno}: a device under another name is not followed"
+        if not (isinstance(node, ast.expr) and _is_device(node)):
+            continue
+        if not isinstance(node.ctx, ast.Load):
+            continue  # a value is given to a name ``device``
+        user = above[id(node)]
+        if isinstance(user, ast.Attribute):
+            plain_write = isinstance(user.ctx, ast.Store) and not isinstance(
+                above[id(user)], ast.AugAssign
+            )
+            if not plain_write:
+                found.add(user.attr)
+        elif isinstance(user, ast.Call) and _name_of(user.func) in _BY_NAME:
+            name = user.args[1] if len(user.args) > 1 else None
+            assert isinstance(name, ast.Constant), f"line {node.lineno}: no literal"
+            found.add(str(name.value))
+        else:
+            assert _is_allowed(user, above), (
+                f"line {node.lineno}: this use of a device is not followed"
             )
     return found
 
 
-def _may_be_device(node: ast.expr | None) -> bool:
-    """Whether a value is a device, in some case at least, or holds one."""
-    if isinstance(node, ast.BoolOp):
-        return any(_may_be_device(v) for v in node.values)
-    if isinstance(node, ast.IfExp):
-        return _may_be_device(node.body) or _may_be_device(node.orelse)
-    return node is not None and (_is_device(node) or _holds_device(node))
+def _is_allowed(user: ast.AST, above: dict[int, ast.AST]) -> bool:
+    """Whether a device may stand directly in `user` (see the module docstring)."""
+    if isinstance(user, ast.Assign):
+        return all(_is_device(target) for target in user.targets)
+    if isinstance(user, ast.AnnAssign):
+        return _is_device(user.target)
+    if isinstance(user, ast.Tuple):
+        return isinstance(above[id(user)], ast.Return)
+    return isinstance(
+        user, ast.Call | ast.keyword | ast.Compare | ast.Return | ast.Subscript
+    )
 
 
-def _holds_device(node: ast.expr | None) -> bool:
-    """Whether a value is, in some case, a tuple, a list, a set or a dict (its keys
-    count too) written out with a device in it."""
-    if isinstance(node, ast.BoolOp):
-        return any(_holds_device(v) for v in node.values)
-    if isinstance(node, ast.IfExp):
-        return _holds_device(node.body) or _holds_device(node.orelse)
-    if isinstance(node, ast.Tuple | ast.List | ast.Set):
-        return any(_may_be_device(e) for e in node.elts)
-    if isinstance(node, ast.Dict):
-        return any(_may_be_device(e) for e in (*node.keys, *node.values))
-    return False
+def _name_of(function: ast.expr) -> str | None:
+    return function.id if isinstance(function, ast.Name) else None
 
 
 def _is_device(node: ast.expr) -> bool:
@@ -331,7 +330,8 @@ def test_the_readers_find_each_form() -> None:
         "    device.count += 1\n"
         "    getattr(device, 'key', None)\n"
         "    self.device = device\n"
-        "    self.device = device if device is not None else Device()\n"
+        "    check(device, other=device)\n"
+        "    return device, device is None\n"
         "from .device import Own\n"
         "from json import dumps\n"
     )
@@ -358,14 +358,20 @@ def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
         "print(other := device)",
         "other, seconds = device, 5",
         "other = device if device is not None else another",
-        "other = self.device or another",
-        "held = {'one': [device]}",
+        "device = device or another",
+        "held = [device]",
         "held = {device: 1}",
         "held += [device]",
-        "device = (device, 1)",
-        "getattr(device, name)",
+        "for other in (device,): pass",
+        "with device as other: pass",
     ],
 )
-def test_a_device_that_cannot_be_followed_is_refused(source: str) -> None:
-    with pytest.raises(AssertionError):
+def test_a_use_of_a_device_that_is_not_followed_is_refused(source: str) -> None:
+    with pytest.raises(AssertionError, match="this use of a device is not followed"):
         device_attributes(source)
+
+
+@pytest.mark.parametrize("call", ["getattr(device, name)", "hasattr(device, name)"])
+def test_an_attribute_without_a_literal_name_is_refused(call: str) -> None:
+    with pytest.raises(AssertionError, match="no literal"):
+        device_attributes(call)
