@@ -34,6 +34,7 @@ from uicrawl.cli.parser import (
 from uicrawl.crawl import Limits
 from uicrawl.crawl_driver import CrawlResult, _check_device, row_part_notes
 from uicrawl.crawl_driver import crawl as crawl_run
+from uicrawl.crawl_driver.constants import NO_DUMP_FOLDER
 from uicrawl.crawl_driver.person import needs_person_line
 from uicrawl.crawl_preview import preview as make_preview
 from uicrawl.device import Device
@@ -1189,12 +1190,17 @@ def _press_hints(
             " close it; then run again"
         )
     if result.stop_reason == "dump_failed_repeatedly":
-        hints.append(
-            "uiautomator dump kept failing; a screen that never settles (a value"
-            " that changes every second, an animation) makes it fail, so avoid"
-            f" that screen (app in front at the last read: {_printable(str(front))},"
+        last = (
+            f"(app in front at the last read: {_printable(str(front))},"
             f" last screen read: {result.last_screen_id or 'none'})"
-            + _dump_failed_suffix(result, unreadable)
+        )
+        hints.append(
+            f"{NO_DUMP_FOLDER} (its storage may be full), so no screen could be"
+            f" read {last}"
+            if "folder" in result.failed_dumps
+            else "uiautomator dump kept failing; a screen that never settles (a value"
+            " that changes every second, an animation) makes it fail, so avoid"
+            f" that screen {last}" + _dump_failed_suffix(result, unreadable)
         )
     return hints
 

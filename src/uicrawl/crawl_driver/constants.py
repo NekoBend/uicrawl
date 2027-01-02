@@ -68,6 +68,10 @@ STOP_NOT_SENT: Final = "not_sent"
 
 MAX_DURATION: Final = "max_duration"  # the engine's reason for the time limit
 
+# How uiprobe's error begins when the folder for a dump could not be made. What
+# the device said about it may follow, and is never shown.
+NO_DUMP_FOLDER: Final = "the folder for the dump could not be made on the device"
+
 # How often a pause looks at `stop` and the time limit.
 PAUSE_STEP: Final = 0.1
 
