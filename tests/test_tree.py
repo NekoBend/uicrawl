@@ -831,6 +831,93 @@ def test_why_adds_the_reasons_of_unpressed_rows(tmp_path, capsys):
     assert "├─ Same [no change]" in lines
 
 
+def _twin_rows(tmp_path, *skips, tapped=2, named=("Twin", "Twin"), **more):
+    """The reasons in the JSON of two rows, e2 and e4, by element id; `tapped` was
+    pressed and `skips` are (element number, reason) lines."""
+    folder = Folder(tmp_path, **more)
+    home = make_screen(
+        ".Home",
+        [
+            el(1, cls="FrameLayout"),
+            el(2, 1, cls="ImageButton", desc=named[0], flags=CLICK),
+            el(3, 1, text="Between"),
+            el(4, 1, cls="ImageButton", desc=named[1], flags=CLICK),
+        ],
+    )
+    home_id = folder.screen(home)
+    about_id = folder.screen(ABOUT)
+    folder.start("launch")
+    folder.end(home_id)
+    if tapped:
+        folder.tap(home, tapped, about_id)
+    for number, reason in skips:
+        folder.skip(home, number, reason)
+    folder.finish()
+    node = read_tree(folder.path).screens[home_id]
+    assert not node.unmatched
+    return {r.element_id: r.reasons for r in node.rows if r.kind == "row"}
+
+
+@pytest.mark.parametrize("named", [("Twin", "Twin"), ("", "")])
+@pytest.mark.parametrize(("tapped", "other"), [(2, 4), (4, 2)])
+def test_a_pressed_row_has_no_reason_of_its_twin(tmp_path, named, tapped, other):
+    found = _twin_rows(tmp_path, (other, "toggle"), tapped=tapped, named=named)
+    assert found == {f"e{tapped}": (), f"e{other}": ("toggle",)}
+
+
+def test_without_recorded_texts_a_reason_stays_on_all_that_look_the_same(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), named=("", ""), record_text=False)
+    assert found == {"e2": ("toggle",), "e4": ("toggle",)}
+
+
+def test_a_pressed_row_keeps_the_reasons_of_lines_that_name_it(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), (2, "disabled"))
+    assert found["e2"] == ("disabled",)
+    assert found["e4"] == ("toggle", "disabled")
+
+
+def test_twins_that_were_not_pressed_share_the_line(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), tapped=None)
+    assert found == {"e2": ("toggle",), "e4": ("toggle",)}
+
+
+def test_a_pressed_row_without_a_twin_keeps_its_reasons(tmp_path):
+    found = _twin_rows(tmp_path, (2, "toggle"), named=("One", "Two"))
+    assert found == {"e2": ("toggle",), "e4": ()}
+
+
+@pytest.mark.parametrize("name", ["Twin", "Other"])
+def test_a_line_about_an_element_clickable_only_later(tmp_path, name):
+    def home(flags):
+        return make_screen(
+            ".Home",
+            [
+                el(1, cls="FrameLayout"),
+                el(2, 1, cls="ImageButton", desc="Twin", flags=CLICK),
+                el(3, 1, text="Between"),
+                el(4, 1, cls="ImageButton", desc=name, flags=flags),
+            ],
+        )
+
+    folder = Folder(tmp_path)
+    saved, later = home(frozenset()), home(CLICK)
+    assert saved.screen_id == later.screen_id
+    home_id = folder.screen(saved)
+    about_id = folder.screen(ABOUT)
+    folder.start("launch")
+    folder.end(home_id)
+    folder.tap(saved, 2, about_id)
+    fingerprint = fingerprint_of(later, later.elements[3])
+    folder.writer.write_skip(home_id, fingerprint, ("disabled",), later.elements[3])
+    folder.finish()
+    node = read_tree(folder.path).screens[home_id]
+    [row] = [r for r in node.rows if r.kind == "row"]
+    assert (row.element_id, row.reasons) == ("e2", ())
+    # The pressed look-alike matches the line, though the reason is not its own.
+    unmatched = [] if name == "Twin" else [(fingerprint, ("disabled",))]
+    assert list(node.unmatched) == unmatched
+
+
 def test_a_fingerprint_that_matches_nothing_is_reported(tmp_path, capsys):
     folder = full_run(tmp_path, finish=False)
     folder.writer.write_skip(
