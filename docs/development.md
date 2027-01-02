@@ -49,17 +49,19 @@ The exact rules stand in [tests/adbwire/conftest.py](../tests/adbwire/conftest.p
 
 ## Installed packages
 
-`tests/test_pins.py` also compares each installed package that `uv.lock` takes from a git repository with its locked commit.
+`tests/test_pins.py` also compares the packages that `uv.lock` takes from a git repository with what is installed. It reads the commit that the installer recorded in `direct_url.json`, not the code that is imported.
 
-- After `uv sync --locked` they agree, also when a tag was moved: uv installs the locked commit.
-- The test fails when the environment is older than the lock, when another installer resolved a moved tag, or when a package was installed from a local folder, such as an editable checkout of uiprobe. Such a package records no commit.
-- A package that is not installed, for example one that is only on `PYTHONPATH`, is not compared. The test is then skipped, and the reason names the package.
+- It fails when an installed package records another commit than the lock, or none. That can be an environment from before the lock changed, a tag that was moved and that another installer resolved, or an install from a local folder, such as an editable checkout of uiprobe, which records no commit.
+- After `uv sync --locked` the commits agree, also when a tag was moved: uv installs the locked commit.
+- A package without installed metadata, for example one that is only on `PYTHONPATH`, is not compared. When all the others agree, the test is skipped and the reason names the package.
 
-An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone, in the environment as it is:
+An environment that is far off can already fail while `conftest.py` is loaded. This runs the comparison alone, with the `python` of the environment in question:
 
 ```sh
-uv run --no-sync pytest --noconftest tests/test_pins.py
+python -m pytest --noconftest -rs tests/test_pins.py::test_the_installed_packages_are_the_locked_commits
 ```
+
+`uv run` without `--no-sync` would first bring the project's environment back to the lock.
 
 ## History
 
