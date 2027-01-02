@@ -10,9 +10,13 @@ device and the guards of another version.
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 # A commit, or the tag of a version: uv.lock says which commit a tag named.
@@ -87,6 +91,24 @@ def test_the_lock_holds_the_required_commits() -> None:
         (name, f"https://github.com/NekoBend/{name}.git?rev={pin}")
         for name, pin in pins.items()
     )
+
+
+@pytest.mark.parametrize("name", ["adbwire", "stateset", "uidrive", "uiprobe"])
+def test_the_installed_package_is_the_locked_commit(name: str) -> None:
+    """The tests run with what the lock names, also where a tag was moved.
+
+    An installer writes the commit that it took into ``direct_url.json``
+    (PEP 610); a package that was installed from a folder has no commit there,
+    and one that is only on the import path has no such file.
+    """
+    try:
+        text = distribution(name).read_text("direct_url.json")
+    except PackageNotFoundError:
+        text = None
+    vcs = json.loads(text).get("vcs_info") if text else None
+    if vcs is None:
+        pytest.skip(f"{name} was not installed from its repository")
+    assert vcs["commit_id"] == commits()[name]
 
 
 def test_every_copy_is_from_a_required_commit() -> None:

@@ -14,6 +14,7 @@ from adbwire.select import PIN_NOT_PROVEN
 from tests.fake_device import (
     El,
     FakeAndroid,
+    _full_component,
     assert_input_kinds,
     assert_inputs_only_in,
     assert_no_long_press,
@@ -400,6 +401,32 @@ def test_a_popup_of_the_apps_own_uid_over_the_point_refuses_the_scroll_not_the_t
     # the rows are tapped (the popup is not over their points)
     assert tapped(out) == [f"Row {n:02d}" for n in range(1, 9)]
     assert result.stop_reason == "exhausted"
+
+
+@pytest.mark.parametrize(
+    ("owner", "goes"), [(SHOP, True), (OVERLAY, False)], ids=["own_uid", "other_uid"]
+)
+def test_a_popup_with_the_focused_windows_title_is_told_apart_by_its_uid_only(
+    tmp_path, device, android, clock, owner, goes
+):
+    # The limit that docs/safety.md names under "Which window takes the press":
+    # two windows that pass the ownership test and have the same title look the
+    # same, so the wheel goes. With another uid the same title does not help.
+    title = _full_component(android.screens["main"].component)
+    android.overlays.append((title, owner, (140, 340, 180, 360)))
+    out = tmp_path / "run"
+    run(device, clock, out, limits=ALL)
+    refused = [r for r in not_sent(out) if r["reason"] == "covered_by_other"]
+    if goes:
+        assert len(wheels(android)) == 3
+        assert not not_sent(out)
+        return
+    assert wheels(android) == []
+    assert len(refused) == 3
+    assert refused[0]["details"] == {
+        "window": title,
+        "owner_uid": android.uid_of(OVERLAY),
+    }
 
 
 def test_the_scroll_goes_when_the_window_at_the_point_is_the_focused_one(
