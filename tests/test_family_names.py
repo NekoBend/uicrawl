@@ -12,8 +12,9 @@ The source is read with ast: each ``from TOOL.module import name``, also inside
 a function or for type checking only, and each attribute of a variable or an
 attribute called ``device``. ``import TOOL``, ``from TOOL import *`` and the
 import of a whole module with ``from TOOL import module`` are refused, as the
-names used through them would not be seen. Not seen: a device
-under another name, and a name inside a string.
+names used through them would not be seen; so are a device that is given another
+name by an assignment, and ``getattr`` of a device without a literal name. Not
+seen: a device handed to a parameter of another name.
 """
 
 from __future__ import annotations
@@ -25,7 +26,6 @@ from types import ModuleType
 
 import pytest
 
-from adbwire.state import _DeviceState
 from uicrawl.device import Device
 
 PACKAGE = Path(__file__).resolve().parent.parent / "src" / "uicrawl"
@@ -183,6 +183,10 @@ SET_WHEN_MADE = frozenset({"_starts_answered"})
 OTHER_DEVICES = ("cli/crawl_press.py", "_none_ready")
 
 
+# Calls that read an attribute by its name.
+_BY_NAME = frozenset({"getattr", "hasattr"})
+
+
 def imported_names(source: str | bytes) -> dict[str, set[str]]:
     """Return the names `source` imports from the other tools, by module."""
     found: dict[str, set[str]] = {}
@@ -208,16 +212,29 @@ def device_attributes(source: str | bytes, *, without: str | None = None) -> set
         assert len(kept) == len(tree.body) - 1, f"no function {without}"
         tree.body = kept
     added = {id(n.target) for n in ast.walk(tree) if isinstance(n, ast.AugAssign)}
-    return {
-        node.attr
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and (isinstance(node.ctx, ast.Load) or id(node) in added)
-        and (
-            (isinstance(node.value, ast.Name) and node.value.id == "device")
-            or (isinstance(node.value, ast.Attribute) and node.value.attr == "device")
-        )
-    }
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and _is_device(node.value):
+            if isinstance(node.ctx, ast.Load) or id(node) in added:
+                found.add(node.attr)
+        elif isinstance(node, ast.Call) and node.args and _is_device(node.args[0]):
+            if isinstance(node.func, ast.Name) and node.func.id in _BY_NAME:
+                name = node.args[1] if len(node.args) > 1 else None
+                assert isinstance(name, ast.Constant), f"line {node.lineno}: no literal"
+                found.add(str(name.value))
+        elif isinstance(node, ast.Assign | ast.AnnAssign | ast.NamedExpr):
+            to = node.targets if isinstance(node, ast.Assign) else [node.target]
+            other = node.value is not None and _is_device(node.value)
+            assert not other or all(_is_device(t) for t in to), (
+                f"line {node.lineno}: a device under another name is not followed"
+            )
+    return found
+
+
+def _is_device(node: ast.expr) -> bool:
+    return (isinstance(node, ast.Name) and node.id == "device") or (
+        isinstance(node, ast.Attribute) and node.attr == "device"
+    )
 
 
 def test_the_imported_names_are_exactly_the_listed_ones() -> None:
@@ -261,8 +278,14 @@ def test_each_device_attribute_is_defined_by_its_tool(tool: str) -> None:
 
 def test_the_attributes_set_on_a_new_device_are_there(fake_adb) -> None:
     fake_adb.add_device("emulator-5554")
-    # adbwire's own device has them, so they are adbwire's, and so has uicrawl's.
-    for made in (_DeviceState, Device):
+    # The part of the device that adbwire defines has them by itself, so they are
+    # adbwire's.
+    [part, *_] = [
+        made
+        for made in Device.__mro__
+        if made.__module__.split(".")[0] == "adbwire" and "__init__" in vars(made)
+    ]
+    for made in (part, Device):
         device = made(adb_server=fake_adb.address)
         assert vars(device).keys() >= SET_WHEN_MADE, made
 
@@ -277,6 +300,8 @@ def test_the_readers_find_each_form() -> None:
         "    other.key\n"
         "    device.mark = 1\n"
         "    device.count += 1\n"
+        "    getattr(device, 'key', None)\n"
+        "    self.device = device\n"
         "from .device import Own\n"
         "from json import dumps\n"
     )
@@ -284,7 +309,7 @@ def test_the_readers_find_each_form() -> None:
         "uiprobe.model": {"Screen"},
         "adbwire.pin": {"A", "B"},
     }
-    assert device_attributes(source) == {"tap", "pin_epoch", "count"}
+    assert device_attributes(source) == {"tap", "pin_epoch", "count", "key"}
     assert device_attributes(source, without="f") == set()
 
 
@@ -292,3 +317,18 @@ def test_the_readers_find_each_form() -> None:
 def test_an_import_that_hides_the_names_is_refused(source: str) -> None:
     with pytest.raises(AssertionError):
         imported_names(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "other = device",
+        "other = self.device",
+        "other: Device = device",
+        "print(other := device)",
+        "getattr(device, name)",
+    ],
+)
+def test_a_device_that_cannot_be_followed_is_refused(source: str) -> None:
+    with pytest.raises(AssertionError):
+        device_attributes(source)
