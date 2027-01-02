@@ -8,7 +8,7 @@ Where it presses:
 
 - Only on an emulator. A device that is not an emulator, or whose check cannot be read, is refused (exit 17) unless `--allow-real-device` is given. The settings file cannot give that permission: it is needed on every run.
 - By default only in the app named on the command line. A screen of another package gets no tap; the crawl starts the app again instead. Packages named under `[rules] also_target` count as the app (never `com.android.systemui` or the home app); see [Listing more apps](safety.md#listing-more-apps-also_target).
-- By default only where the window at the tap point belongs to the app, read right before the tap. `--no-tap-window-check` turns this off, and a window can still change between the read and the tap (see [Safety](safety.md)).
+- By default only where the window at the tap point passes as the app's, read right before the tap. [Which window takes the press](safety.md#which-window-takes-the-press) says which other windows can pass too. `--no-tap-window-check` turns this off, and a window can still change between the read and the tap.
 - Not in the screen-edge areas, where a press would pull the status bar or a gesture. The sizes are the settings `edge_top_px`, `edge_bottom_px` and `edge_side_px` (24, 32 and 30 in the file `init` writes; they come from an API 36 emulator).
 
 What it does not press:
