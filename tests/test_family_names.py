@@ -24,10 +24,10 @@ is given to the name. ``getattr(device, "name")`` and ``hasattr``, also written 
 ``builtins.`` before them, count as the attribute, and need a literal name.
 
 Not seen are: what a called function does with its argument; what is read from the
-result of a call, as in ``getattr(session, "device", device).tap`` (it is seen after
-``device = getattr(...)`` as ``device.tap``); and ``getattr`` or ``hasattr`` under
-another name. The function in `OTHER_DEVICES` is left out, as its ``device`` is an
-entry of a list in an error and no device.
+result of a call or from an item, as in ``getattr(session, "device", device).tap``
+or ``device[0].tap`` (it is seen after ``device = getattr(...)`` as ``device.tap``);
+and ``getattr`` or ``hasattr`` under another name. The function in `OTHER_DEVICES`
+is left out, as its ``device`` is an entry of a list in an error and no device.
 """
 
 from __future__ import annotations
@@ -373,8 +373,8 @@ def test_the_readers_find_each_form() -> None:
     assert device_attributes(source, without="f") == set()
 
 
-def test_the_result_of_a_call_is_seen_once_it_is_named_device() -> None:
-    made = "getattr(session, 'device', device)"
+@pytest.mark.parametrize("made", ["getattr(session, 'device', device)", "device[0]"])
+def test_what_is_made_from_a_device_is_seen_once_it_is_named_device(made: str) -> None:
     assert device_attributes(f"{made}.tap") == set()
     assert device_attributes(f"device = {made}\ndevice.tap") == {"tap"}
 
