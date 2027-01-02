@@ -831,7 +831,7 @@ def test_why_adds_the_reasons_of_unpressed_rows(tmp_path, capsys):
     assert "├─ Same [no change]" in lines
 
 
-def _twin_rows(tmp_path, *skips, tapped=2, named=("Twin", "Twin"), unmatched=0, **more):
+def _twin_rows(tmp_path, *skips, tapped=2, named=("Twin", "Twin"), **more):
     """The reasons in the JSON of two rows, e2 and e4, by element id; `tapped` was
     pressed and `skips` are (element number, reason) lines."""
     folder = Folder(tmp_path, **more)
@@ -854,44 +854,26 @@ def _twin_rows(tmp_path, *skips, tapped=2, named=("Twin", "Twin"), unmatched=0, 
         folder.skip(home, number, reason)
     folder.finish()
     node = read_tree(folder.path).screens[home_id]
-    assert len(node.unmatched) == unmatched
+    assert not node.unmatched
     return {r.element_id: r.reasons for r in node.rows if r.kind == "row"}
 
 
-@pytest.mark.parametrize("record_text", [True, False])
 @pytest.mark.parametrize("named", [("Twin", "Twin"), ("", "")])
 @pytest.mark.parametrize(("tapped", "other"), [(2, 4), (4, 2)])
-def test_a_pressed_row_has_no_reason_of_its_twin(
-    tmp_path, record_text, named, tapped, other
-):
-    found = _twin_rows(
-        tmp_path,
-        (other, "toggle"),
-        tapped=tapped,
-        named=named,
-        record_text=record_text,
-    )
+def test_a_pressed_row_has_no_reason_of_its_twin(tmp_path, named, tapped, other):
+    found = _twin_rows(tmp_path, (other, "toggle"), tapped=tapped, named=named)
     assert found == {f"e{tapped}": (), f"e{other}": ("toggle",)}
+
+
+def test_without_recorded_texts_a_reason_stays_on_all_that_look_the_same(tmp_path):
+    found = _twin_rows(tmp_path, (4, "toggle"), named=("", ""), record_text=False)
+    assert found == {"e2": ("toggle",), "e4": ("toggle",)}
 
 
 def test_a_pressed_row_keeps_the_reasons_of_lines_that_name_it(tmp_path):
     found = _twin_rows(tmp_path, (4, "toggle"), (2, "disabled"))
     assert found["e2"] == ("disabled",)
     assert found["e4"] == ("toggle", "disabled")
-
-
-def test_a_pressed_row_keeps_its_own_line_when_its_texts_are_blanked(tmp_path):
-    # Without the description "Save" looks like the icon beside it. Its line stays
-    # unmatched, as its fingerprint cannot be computed again.
-    found = _twin_rows(
-        tmp_path,
-        (2, "disabled"),
-        (4, "disabled"),
-        named=("Save", ""),
-        unmatched=1,
-        record_text=False,
-    )
-    assert found["e2"] == ("disabled",)
 
 
 def test_twins_that_were_not_pressed_share_the_line(tmp_path):

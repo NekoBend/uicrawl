@@ -24,7 +24,6 @@ row that the earlier reads of the screen already listed is the one switch
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
@@ -445,16 +444,6 @@ class _Reader:
         return None
 
 
-def _captured_at(value: object) -> datetime:
-    """The time a screen file gives, or `_EPOCH` when it gives none."""
-    if isinstance(value, str):
-        with contextlib.suppress(ValueError):
-            found = datetime.fromisoformat(value)
-            if found.tzinfo is not None:
-                return found
-    return _EPOCH
-
-
 def _parse_screen(data: object) -> tuple[Screen, str, str | None]:
     if not isinstance(data, dict):
         raise TypeError
@@ -504,7 +493,7 @@ def _parse_screen(data: object) -> tuple[Screen, str, str | None]:
         raise ValueError
     screen = Screen(
         serial="",
-        captured_at=_captured_at(data.get("captured_at")),
+        captured_at=_EPOCH,
         package=package,
         activity=activity,
         api_level=None,
@@ -1966,12 +1955,10 @@ class _Twins:
 
     A line names its element by id, and a later read can give that id to another
     element. So a line is about a twin only when the element it recorded (its id,
-    class, resource id, bounds and texts) is found in a read that also holds the
-    row, as another element, and is the row's own in no read. An element is found
-    only under the fingerprint of the line, unless a blanked text changed it. Any
-    other line counts for the row. Without the texts a row is not followed from
-    read to read, so a line also counts when its element is found in a read not
-    known to hold the row."""
+    class, resource id, bounds, texts and fingerprint) is found in a read that also
+    holds the row, as another element, and is the row's own in no read. Any other
+    line counts for the row. Where a text was not recorded, elements that differ can
+    look the same, so nothing is told apart there."""
 
     def __init__(
         self,
@@ -1980,10 +1967,7 @@ class _Twins:
         replaced: list[tuple[Row, Row]],
         views: list[_View],
         owners: dict[int | None, str | None],
-        *,
-        texts: bool,
     ) -> None:
-        self._texts = texts
         # the reads of each screen id, with their elements
         self._reads: dict[str, list[tuple[int | None, dict[str, Element]]]] = {}
         for key, screen in views:
@@ -2002,108 +1986,57 @@ class _Twins:
         for old, kept in reversed(replaced):
             if id(kept) in self._places:
                 self._places[id(old)] = self._places[id(kept)]
-        # One read can be in two files: a screen's own and that of the scroll that
-        # led to it. A row of one is at the same place in the other.
-        copies = _copies(views)
-        for places in self._places.values():
-            for key, seen in [*places.items()]:
-                for other in copies.get(key, ()):
-                    places.setdefault(other, set()).update(seen)
 
     def without(
-        self,
-        row: Row,
-        reasons: list[str],
-        skips: _Skips,
-        ids: list[str],
-        fingerprint: str,
+        self, row: Row, reasons: list[str], skips: _Skips, ids: list[str], print_: str
     ) -> tuple[str, ...]:
-        """The `reasons` that the lines of `ids` give for `fingerprint`, for a
-        pressed row without those that only lines about its twin give."""
+        """The `reasons` that the lines of `ids` give for the fingerprint `print_`,
+        for a pressed row without those that only lines about its twin give."""
         places = self._places.get(id(row))
         if places is None:
             return tuple(reasons)
         own = {
             reason
             for sid in ids
-            for element, listed in skips.lines.get(sid, {}).get(fingerprint, ())
-            if self._about(element, sid, places, fingerprint) is not False
+            for element, listed in skips.lines.get(sid, {}).get(print_, ())
+            if not self._is_twin(element, sid, places, print_)
             for reason in listed
         }
         return tuple(reason for reason in reasons if reason in own)
 
-    def named(self, row: Row, skips: _Skips, sid: str) -> tuple[str, ...]:
-        """The reasons of the lines of `sid` that name a pressed row's own element,
-        whatever their fingerprint (blanked texts changed the one of the row)."""
-        places = self._places.get(id(row), {})
-        return tuple(
-            reason
-            for fingerprint, lines in skips.lines.get(sid, {}).items()
-            for element, listed in lines
-            if places and self._about(element, sid, places, fingerprint)
-            for reason in listed
-        )
-
-    def _about(
+    def _is_twin(
         self,
         recorded: dict[str, object],
         sid: str,
         places: dict[int | None, set[str]],
-        fingerprint: str,
-    ) -> bool | None:
-        """Whether a line is about the row (True) or its twin (False); None when
-        the records do not tell."""
+        print_: str,
+    ) -> bool:
+        twin = False
         ident = recorded.get("id")
-        if not isinstance(ident, str):
-            return None
-        about: bool | None = None
-        elsewhere = False
         for key, by_id in self._reads.get(sid, ()):
-            element = by_id.get(ident)
+            element = by_id.get(ident) if isinstance(ident, str) else None
             if (
                 element is None
-                or not _same_element(recorded, element, texts=self._texts)
-                or self._print_of(key, element) not in (fingerprint, None)
+                or key not in places
+                or not _same_element(recorded, element, texts=True)
+                or self._print_of(key, element) != print_
             ):
                 continue
-            if key not in places:
-                elsewhere = True
-            elif ident in places[key]:
-                return True
-            else:
-                about = False
-        # without the texts the other read may have had the row itself there
-        return None if elsewhere and not self._texts else about
+            if element.id in places[key]:
+                return False
+            twin = True
+        return twin
 
     def _print_of(self, key: int | None, element: Element) -> str | None:
-        """The element's fingerprint in a read, computed once; None when a text
-        that went into it is not in the records."""
-        if not self._texts:
-            return None
-        if (key, element.id) not in self._known:
+        """The element's fingerprint in a read, computed once; None when a password
+        field, whose text is not recorded, is part of it."""
+        place = (key, element.id)
+        if place not in self._known:
             prints = self._prints[key]
             parts = (element, *prints.descendants(element))
-            self._known[key, element.id] = (
-                None
-                if any("password" in e.flags for e in parts)
-                else prints.of(element)
-            )
-        return self._known[key, element.id]
-
-
-def _copies(views: list[_View]) -> dict[int | None, list[int | None]]:
-    """For each read, the other files that hold the very same read: the same time
-    and the same elements."""
-    groups: dict[datetime, list[_View]] = {}
-    for key, screen in views:
-        if screen.captured_at != _EPOCH:
-            groups.setdefault(screen.captured_at, []).append((key, screen))
-    return {
-        key: [k for k, other in group if k != key and other.elements == screen.elements]
-        for group in groups.values()
-        if len(group) > 1
-        for key, screen in group
-    }
+            hidden = any("password" in e.flags for e in parts)
+            self._known[place] = None if hidden else prints.of(element)
+        return self._known[place]
 
 
 def _match_skips(
@@ -2112,7 +2045,7 @@ def _match_skips(
     skips: _Skips,
     ids: list[str],
     owners: dict[int | None, str | None],
-    twins: _Twins,
+    twins: _Twins | None,
     *,
     record_text: bool,
 ) -> set[str]:
@@ -2125,7 +2058,8 @@ def _match_skips(
 
     Identical elements with the same reasons share one line, so a row that was not
     pressed takes the reasons of its fingerprint whichever element the line names.
-    A pressed row leaves out those that are about its twin (see `_Twins`)."""
+    A pressed row leaves out those that are about its twin (see `_Twins`), but not
+    in a run whose texts were not recorded (`twins` is None)."""
     seen: set[str] = set()
     indexes: dict[int, tuple[_Prints, dict[str, Element]]] = {}
     for row, view in owner:
@@ -2149,7 +2083,7 @@ def _match_skips(
             fp = skips.by_element.get(home, {}).get(row.element_id, fp)
             reasons = skips.by_screen.get(home, {}).get(fp)
             if reasons is not None:
-                row.reasons = twins.without(row, reasons, skips, [home], fp)
+                row.reasons = tuple(reasons)
                 seen.add(fp)
             continue
         if fp not in by_fp and blanked:
@@ -2157,13 +2091,12 @@ def _match_skips(
             # fingerprint cannot match; the element id of the line does.
             fp = skips.by_element.get(ids[0], {}).get(row.element_id, fp)
         if fp in by_fp:
-            row.reasons = twins.without(row, by_fp[fp], skips, ids, fp)
-            seen.add(fp)
-        if blanked:
-            # the fingerprint can have found the lines of another element alone
-            row.reasons = tuple(
-                dict.fromkeys((*row.reasons, *twins.named(row, skips, ids[0])))
+            row.reasons = (
+                tuple(by_fp[fp])
+                if twins is None
+                else twins.without(row, by_fp[fp], skips, ids, fp)
             )
+            seen.add(fp)
     return seen
 
 
@@ -2538,7 +2471,7 @@ def _node(  # noqa: PLR0912 - one step per kind of read
         unchecked = True
         unmatched = _unmatched(skips, ids, set())
     elif by_fp:
-        twins = _Twins(rows, stand_in, replaced, views, owners, texts=record_text)
+        twins = _Twins(rows, stand_in, replaced, views, owners) if record_text else None
         seen = _match_skips(
             owner, by_fp, skips, ids, owners, twins, record_text=record_text
         )
