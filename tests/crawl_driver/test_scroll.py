@@ -431,7 +431,10 @@ def test_a_popup_with_the_focused_windows_title_is_told_apart_by_its_uid_only(
     assert sent
     refused = [r for r in not_sent(out) if r["action_id"] in sent]
     if goes:
-        assert wheels(android)
+        # every wheel went to a point inside the popup
+        points = [i.point for i in android.inputs if i.kind == "wheel"]
+        assert points == [tuple(r["action"]["point"]) for r in scrolls(out)]
+        assert set(points) == {POINT}
         assert not refused
         return
     assert wheels(android) == []

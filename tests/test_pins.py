@@ -10,13 +10,12 @@ device and the guards of another version.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import tomllib
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 # A commit, or the tag of a version: uv.lock says which commit a tag named.
@@ -93,30 +92,31 @@ def test_the_lock_holds_the_required_commits() -> None:
     )
 
 
-def git_commits() -> dict[str, str]:
-    """The commit of every package that uv.lock takes from a repository, also of
-    one that only the dependencies require."""
-    return {
-        name: package["source"]["git"].partition("#")[2]
-        for name, package in locked().items()
-        if "git" in package["source"]
-    }
+def installed_commit(name: str) -> str | None:
+    """The commit that `name` was installed from, or None when there is none.
+
+    An installer writes it into ``direct_url.json`` (PEP 610).
+    """
+    text = distribution(name).read_text("direct_url.json")
+    return json.loads(text or "{}").get("vcs_info", {}).get("commit_id")
 
 
-@pytest.mark.parametrize("name", sorted(git_commits()))
-def test_the_installed_package_is_the_locked_commit(name: str) -> None:
+def test_the_installed_packages_are_the_locked_commits() -> None:
     """The tests run with what the lock names, also where a tag was moved.
 
-    An installer writes the commit that it took into ``direct_url.json``
-    (PEP 610). A package that is only on the import path is not installed.
+    Every package from a repository counts, also one that only the dependencies
+    require. One that is only on the import path is not installed: it has no commit.
     """
-    try:
-        text = distribution(name).read_text("direct_url.json")
-    except PackageNotFoundError:
-        pytest.skip(f"{name} is not installed")
-    vcs = json.loads(text or "{}").get("vcs_info")
-    assert vcs, f"{name} was not installed from its repository: no commit to compare"
-    assert vcs["commit_id"] == git_commits()[name]
+    wrong = {}
+    for name, package in locked().items():
+        if "git" not in package["source"]:
+            continue
+        commit = package["source"]["git"].partition("#")[2]
+        with contextlib.suppress(PackageNotFoundError):
+            found = installed_commit(name)
+            if found != commit:
+                wrong[name] = {"locked": commit, "installed": found}
+    assert not wrong
 
 
 def test_every_copy_is_from_a_required_commit() -> None:
