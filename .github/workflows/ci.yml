@@ -12,12 +12,18 @@ jobs:
   check:
     name: check (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 20 }}
+    # The limit of the test step and 20 minutes for the other steps.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 65 || 35 }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+        include:
+          - { os: ubuntu-latest, python-version: "3.14t", free-threaded: true }
+          - { os: windows-latest, python-version: "3.14t", free-threaded: true }
+          - { os: ubuntu-latest, python-version: "3.15t", free-threaded: true }
+          - { os: windows-latest, python-version: "3.15t", free-threaded: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +37,14 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked ty check
-      - run: uv run --locked pytest -q
+      - id: tests
+        # With a free-threaded build a failed test is a warning, and the job passes.
+        continue-on-error: ${{ matrix.free-threaded || false }}
+        # Less than the limit of the job, which would fail the job all the same.
+        timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 15 }}
+        run: uv run --locked pytest -q
+      - if: steps.tests.outcome == 'failure'
+        run: echo "::warning title=Tests failed::Python ${{ matrix.python-version }} on ${{ matrix.os }}"
   package:
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
