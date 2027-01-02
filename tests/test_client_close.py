@@ -97,15 +97,20 @@ def test_a_failed_connection_is_in_the_report_of_a_failed_test(
         (OSError(errno.ENODEV, "no SECRET"), f"OSError: {errno.ENODEV} ENODEV"),
         (OSError(99999, "no SECRET"), "OSError: 99999 ?"),
         (OSError("no SECRET"), "OSError: ?"),
+        (OSError("no SECRET", "no SECRET"), "OSError: ?"),
     ],
 )
 def test_a_failed_connection_is_told_by_kind_and_number(request, error, text) -> None:
     assert shared_parts(request.config).describe(error) == text
 
 
-def test_the_windows_number_is_told_too(request, monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("windows", "text"), [(5, f"{REFUSED}, Windows 5"), ("no SECRET", REFUSED)]
+)
+def test_the_windows_number_is_told_too(request, monkeypatch, windows, text) -> None:
     error = ConnectionRefusedError(errno.ECONNREFUSED, "no SECRET")
-    monkeypatch.setattr(error, "winerror", 99999, raising=False)
-    assert shared_parts(request.config).describe(error) == (
-        f"ConnectionRefusedError: {REFUSED}, 99999 ?"
+    monkeypatch.setattr(error, "winerror", windows, raising=False)
+    assert (
+        shared_parts(request.config).describe(error)
+        == f"ConnectionRefusedError: {text}"
     )

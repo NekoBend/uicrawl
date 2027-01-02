@@ -38,16 +38,19 @@ def set_linger(sock: socket.socket, value: bytes) -> None:
 
 
 def describe(error: OSError) -> str:
-    """The kind of `error`, and its numbers with their names.
+    """The kind of `error`, its number with the name, and the number of Windows.
 
-    Not its text, which can hold an address: the logs of CI are public.
+    Nothing else of it: a text can hold an address, and the logs of CI are public.
     """
-    numbers = dict.fromkeys((error.errno, getattr(error, "winerror", None)))
-    named = [f"{n} {errno.errorcode.get(n, '?')}" for n in numbers if n is not None]
-    if not named:
-        # The client's own limit gives a TimeoutError without a number.
-        named = ["the client's time limit" if isinstance(error, TimeoutError) else "?"]
-    return ": ".join([type(error).__name__, ", ".join(named)])
+    parts = []
+    if isinstance(error.errno, int):
+        parts.append(f"{error.errno} {errno.errorcode.get(error.errno, '?')}")
+    elif isinstance(error, TimeoutError):
+        parts.append("the client's time limit")  # the client gives it no number
+    windows = getattr(error, "winerror", None)
+    if isinstance(windows, int):
+        parts.append(f"Windows {windows}")
+    return f"{type(error).__name__}: {', '.join(parts) or '?'}"
 
 
 @pytest.hookimpl(wrapper=True)
